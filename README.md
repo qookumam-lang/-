@@ -14,3 +14,7 @@ pipeline/    制作パイプライン（台本生成 → TTS → 画像 → ffmp
 content/     ネタ・台本・出典
 output/      書き出した動画（git管理外）
 ```
+
+## 別件: 建築作品 模型館
+
+建築士試験に出る建築作品の3D模型ビューア。[kenchiku-museum/](kenchiku-museum/) を参照。
