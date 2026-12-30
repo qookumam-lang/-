@@ -62,6 +62,7 @@
       const g = new T.Group(), bb = new T.Box3(), all = new T.Box3();
       K.byId[id].build(g);
       g.userData.bid = id;
+      K.bake(g);
       g.updateMatrixWorld(true);
       g.traverse(o => { if (o.isMesh) { all.expandByObject(o); if (!o.userData.site) bb.expandByObject(o); } });
       g.userData.bb = bb;
@@ -373,10 +374,15 @@
       $('#d-name').textContent = d.name;
       const facts = $('#facts');
       facts.textContent = '';
-      [['設計', d.arch], ['年代', d.year], ['所在地', d.place], ['構造', d.struct]].forEach(([k, v]) => facts.append(el('dt', '', k), el('dd', '', v)));
+      [['設計', d.arch], ['年代', d.year], ['所在地', d.place], ['構造', d.struct]].concat(d.facts || []).forEach(([k, v]) => facts.append(el('dt', '', k), el('dd', '', v)));
       const pts = $('#points');
       pts.textContent = '';
       d.points.forEach(p => pts.append(el('li', '', p)));
+      if (d.detail) $('#d-name').append(el('span', 'badge', '作り込み'));
+      $('#basisbox').hidden = !d.basis;
+      const bs = $('#basis');
+      bs.textContent = '';
+      (d.basis || []).forEach(p => bs.append(el('li', '', p)));
     }
     document.querySelectorAll('#roofseg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'off') === S.roofOff));
     document.querySelectorAll('#cutseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.cut));

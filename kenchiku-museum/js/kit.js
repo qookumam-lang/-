@@ -18,14 +18,111 @@
     grass: [0x9db27a, 1], red: [0xc8372d, 0.7], blue: [0x2a5db0, 0.7], yellow: [0xe6c229, 0.7],
     black: [0x26262a, 0.8], verm: [0xa5503a, 0.9], tsuchi: [0xa58f6a, 1], tatami: [0xb9b574, 0.95],
     shoji: [0xf4eed9, 0.9], pebble: [0x8d9a86, 1], brick: [0xb8876c, 0.95], hsred: [0xc79a82, 0.95],
-    granite: [0xa7a09a, 0.7], verde: [0x5d7a66, 0.6], person: [0xe0503a, 0.7]
+    granite: [0xa7a09a, 0.7], leaf: [0x4f7a45, 0.9], oakd: [0x4a3220, 0.6], enamel: [0xf2f1ec, 0.3], chrome: [0xcfd3d6, 0.25, 0.8], rush: [0xc2a56a, 0.9], blackst: [0x2e3236, 0.5, 0.4], verde: [0x5d7a66, 0.6], person: [0xe0503a, 0.7]
   };
   const SEE = { glass: 1, water: 1 };
+
+  /* ── 質感（キャンバスに描いた模様を実寸で貼る）。uv は模様1枚の実寸[m] ── */
+  const TEXPAL = {
+    concF: { tex: 'concF', uv: [1.8, 0.9], rough: 0.82 },   // 打放し: 型枠パネル 900×1800、Pコン 600×450 ピッチ
+    concS: { tex: 'concS', uv: [2, 2], rough: 0.9 },          // 目地のないコンクリート面
+    slate: { tex: 'slate', uv: [1.2, 1.2], rough: 0.55 },     // 玄昌石 300角
+    floorwood: { tex: 'floorwood', uv: [1.44, 1.44], rough: 0.6 },
+    oak: { tex: 'oak', uv: [1.2, 1.2], rough: 0.6 },
+    tile: { tex: 'tile', uv: [0.8, 0.8], rough: 0.35 }
+  };
+  function rng(seed) { let a = seed >>> 0; return () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296); }
+  function canvasTex(w, h, draw) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.encoding = T.sRGBEncoding;
+    t.anisotropy = 8;
+    return t;
+  }
+  function mottle(x, w, h, r, n, dark, light, size) {
+    for (let i = 0; i < n; i++) {
+      const px = r() * w, py = r() * h, rad = size * (0.4 + r()), g = x.createRadialGradient(px, py, 0, px, py, rad);
+      const c = r() < 0.5 ? dark : light;
+      g.addColorStop(0, c); g.addColorStop(1, c.replace(/[\d.]+\)$/, '0)'));
+      x.fillStyle = g;
+      for (let dx = -w; dx <= w; dx += w) for (let dy = -h; dy <= h; dy += h) { x.setTransform(1, 0, 0, 1, dx, dy); x.fillRect(px - rad, py - rad, rad * 2, rad * 2); }
+    }
+    x.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  function speck(x, w, h, r, n, a) {
+    for (let i = 0; i < n; i++) { const v = r() < 0.5 ? 0 : 255; x.fillStyle = `rgba(${v},${v},${v},${a * r()})`; x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+  }
+  const DRAW = {
+    concF(x, w, h) {
+      const r = rng(7);
+      x.fillStyle = '#b6b4ad'; x.fillRect(0, 0, w, h);
+      mottle(x, w, h, r, 34, 'rgba(70,70,66,0.045)', 'rgba(235,233,225,0.05)', 260);
+      for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(60,60,58,${0.02 + r() * 0.03})`; x.fillRect(0, r() * h, w, 1 + r() * 3); }
+      speck(x, w, h, r, 5000, 0.10);
+      x.fillStyle = 'rgba(40,40,38,0.55)'; x.fillRect(0, 0, 3, h); x.fillRect(0, h - 3, w, 3);
+      x.fillStyle = 'rgba(245,243,236,0.30)'; x.fillRect(3, 0, 2, h); x.fillRect(0, h - 5, w, 2);
+      const m = w / 1.8;
+      [0.6, 1.2].forEach(u => [0.225, 0.675].forEach(v => {
+        const cx = u * m, cy = h - v * m, g = x.createRadialGradient(cx, cy - 2, 1, cx, cy, 10);
+        g.addColorStop(0, 'rgba(30,30,28,0.95)'); g.addColorStop(0.7, 'rgba(60,60,56,0.8)'); g.addColorStop(1, 'rgba(120,120,114,0)');
+        x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 10, 0, 7); x.fill();
+      }));
+    },
+    concS(x, w, h) {
+      const r = rng(11);
+      x.fillStyle = '#aeaca5'; x.fillRect(0, 0, w, h);
+      mottle(x, w, h, r, 26, 'rgba(70,70,66,0.05)', 'rgba(235,233,225,0.05)', 200);
+      speck(x, w, h, r, 3500, 0.10);
+    },
+    slate(x, w, h) {
+      const r = rng(3), n = 4, s = w / n;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const v = 44 + Math.floor(r() * 22);
+        x.fillStyle = `rgb(${v},${v + 2},${v + 5})`; x.fillRect(i * s, j * s, s, s);
+        for (let k = 0; k < 14; k++) { x.fillStyle = `rgba(${r() < 0.5 ? 0 : 200},${r() < 0.5 ? 0 : 200},210,${0.03 + r() * 0.04})`; x.fillRect(i * s + r() * s * 0.6, j * s + r() * s, s * (0.2 + r() * 0.5), 1 + r() * 2); }
+        x.strokeStyle = 'rgba(15,15,16,0.9)'; x.lineWidth = 2; x.strokeRect(i * s + 1, j * s + 1, s - 2, s - 2);
+      }
+    },
+    floorwood(x, w, h) {
+      const r = rng(5), n = 16, s = w / n;
+      for (let i = 0; i < n; i++) {
+        let y = -r() * 200;
+        while (y < h) {
+          const len = 160 + r() * 240, v = r();
+          x.fillStyle = `rgb(${150 + v * 34 | 0},${106 + v * 28 | 0},${62 + v * 20 | 0})`; x.fillRect(i * s, y, s, len);
+          for (let k = 0; k < 5; k++) { x.fillStyle = `rgba(70,40,15,${0.05 + r() * 0.07})`; x.fillRect(i * s + r() * s, y, 1, len); }
+          x.fillStyle = 'rgba(40,22,8,0.6)'; x.fillRect(i * s, y, s, 1.5);
+          y += len;
+        }
+        x.fillStyle = 'rgba(40,22,8,0.55)'; x.fillRect(i * s, 0, 1.5, h);
+      }
+    },
+    oak(x, w, h) {
+      const r = rng(9);
+      x.fillStyle = '#5a3d22'; x.fillRect(0, 0, w, h);
+      for (let k = 0; k < 260; k++) { x.fillStyle = `rgba(${r() < 0.5 ? 20 : 150},${r() < 0.5 ? 10 : 100},${r() < 0.5 ? 0 : 50},${0.05 + r() * 0.08})`; x.fillRect(r() * w, 0, 1 + r() * 2, h); }
+    },
+    tile(x, w, h) {
+      const r = rng(13), n = 8, s = w / n;
+      x.fillStyle = '#dcdcd6'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const v = 222 + Math.floor(r() * 14); x.fillStyle = `rgb(${v},${v},${v - 4})`; x.fillRect(i * s + 1.5, j * s + 1.5, s - 3, s - 3); }
+    }
+  };
+  const texCache = {};
+  function tex(n) { return texCache[n] || (texCache[n] = canvasTex(n === 'concF' ? 1024 : 512, 512, DRAW[n])); }
 
   K.clip = new T.Plane(new T.Vector3(-1, 0, 0), 1e6);
   const cache = {};
   K.m = function (n) {
     if (cache[n]) return cache[n];
+    if (TEXPAL[n]) {
+      const t = TEXPAL[n], mt = new T.MeshStandardMaterial({ map: tex(t.tex), roughness: t.rough, side: T.DoubleSide, clippingPlanes: [K.clip] });
+      mt.userData.uv = t.uv;
+      return (cache[n] = mt);
+    }
     const p = PAL[n] || PAL.white;
     const o = { color: new T.Color(p[0]).convertSRGBToLinear(), roughness: p[1], metalness: p[2] || 0, side: T.DoubleSide, clippingPlanes: [K.clip] };
     if (p[3]) { o.transparent = true; o.opacity = p[3]; o.depthWrite = false; }
@@ -192,8 +289,57 @@
     g.add(h);
     return g;
   };
+  // 質感つきの部品に、建物座標の実寸で模様を割り付ける（目地が壁をまたいでそろう）
+  K.bake = function (g) {
+    g.updateMatrixWorld(true);
+    const p = new T.Vector3(), n = new T.Vector3(), nm = new T.Matrix3();
+    g.traverse(o => {
+      if (!o.isMesh || !o.material.userData.uv) return;
+      const s = o.material.userData.uv, geo = (o.geometry = o.geometry.clone());
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const P = geo.attributes.position, N = geo.attributes.normal, uv = new Float32Array(P.count * 2);
+      nm.getNormalMatrix(o.matrixWorld);
+      for (let i = 0; i < P.count; i++) {
+        p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+        n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+        const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+        let u, v;
+        if (ay >= ax && ay >= az) { u = p.x; v = p.z; } else if (ax >= az) { u = p.z; v = p.y; } else { u = p.x; v = p.y; }
+        uv[i * 2] = u / s[0]; uv[i * 2 + 1] = v / s[1];
+      }
+      geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    });
+  };
+  // x 方向に延びるサッシ（z 一定）。div は方立の x 位置、door は [x0,x1] の扉
+  K.sash = function (g, x0, x1, z, y, h, o) {
+    o = o || {};
+    const f = o.f || 0.045, d = o.d || 0.06, m = o.m || 'dsteel', w = x1 - x0, cx = (x0 + x1) / 2;
+    K.box(g, w, f, d, cx, y, z, m); K.box(g, w, f, d, cx, y + h - f, z, m);
+    [x0 + f / 2, x1 - f / 2].concat(o.div || []).forEach(x => K.box(g, f, h, d, x, y, z, m));
+    (o.rails || []).forEach(r => K.box(g, w, f, d, cx, y + r, z, m));
+    K.box(g, w - f, h - f, 0.012, cx, y + f / 2, z, 'glass');
+    if (o.door) {
+      const [a, b] = o.door, e = 0.07;
+      K.box(g, b - a, e, d + 0.01, (a + b) / 2, y + f, z, m); K.box(g, b - a, e, d + 0.01, (a + b) / 2, y + h - f - e, z, m);
+      [a + e / 2, b - e / 2].forEach(x => K.box(g, e, h - 2 * f, d + 0.01, x, y + f, z, m));
+      K.box(g, 0.03, 0.03, 0.16, (o.hinge === 'a' ? b : a) + (o.hinge === 'a' ? -0.1 : 0.1), y + 1.0, z, 'steel');
+    }
+  };
+  // 鉢植え
+  K.plant = function (g, x, y, z, h, o) {
+    const r = (o && o.r) || 0.16;
+    K.cyl(g, r, r * 1.6, x, y, z, 'tsuchi', { rt: r * 1.2, seg: 12 });
+    K.cyl(g, 0.02, h * 0.55, x, y + r * 1.6, z, 'woodd', { seg: 6 });
+    [[0, 0.62, 0, 0.34], [0.14, 0.5, 0.08, 0.26], [-0.12, 0.52, -0.1, 0.27], [0.05, 0.8, -0.05, 0.24]].forEach(q => {
+      const me = new T.Mesh(new T.IcosahedronGeometry(q[3] * h * 0.55, 1), K.m('leaf'));
+      me.position.set(x + q[0] * h, y + q[1] * h + r, z + q[2] * h);
+      me.castShadow = true; me.receiveShadow = true;
+      g.add(me);
+    });
+  };
   K.lp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
   K.theme = t => K.themes.push(t);
-  K.add = d => { K.list.push(d); K.byId[d.id] = d; };
+  // 同じ id を後から登録すると、並び順を保ったまま差し替える（作り込み版で上書きするため）
+  K.add = d => { const i = K.list.findIndex(x => x.id === d.id); if (i < 0) K.list.push(d); else K.list[i] = d; K.byId[d.id] = d; };
 })();
