@@ -906,7 +906,6 @@
   const PE = { mode: 'wall', chain: null, hist: [] };
   // 家具: 実物の寸法（幅×奥行 m）。図面で置き、もう一度押すと90°回る
   const FURN = { bed: ['ベッド', 600, 1.0, 2.0], sofa: ['ソファ', 500, 1.8, 0.85], table: ['食卓と椅子', 700, 1.4, 0.8], kitchen: ['台所', 1500, 2.4, 0.65], shelf: ['本棚', 400, 0.9, 0.3], desk: ['机と椅子', 450, 1.2, 0.6], tv: ['テレビ台', 800, 1.5, 0.4], bath: ['浴槽', 1200, 1.6, 0.8], toilet: ['便器', 600, 0.4, 0.7], plant: ['観葉植物', 200, 0.4, 0.4], lamp: ['床置きの灯り', 300, 0.3, 0.3] };
-  { const sel = $('#plan-fk'); Object.keys(FURN).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = `${FURN[k][0]} ¥${FURN[k][1]}`; sel.appendChild(o); }); }
   function furnish(g, f) {
     const q = new T.Group(), b = K.box, cyl = K.cyl, F = FURN[f.k], w = F[2], d = F[3]; q.position.set(f.x, 0.16, f.z); q.rotation.y = -f.r * Math.PI / 2; g.add(q);
     if (f.k === 'bed') { b(q, w, 0.28, d, 0, 0, 0, 'oakd'); b(q, w - 0.06, 0.2, d - 0.1, 0, 0.28, 0, 'white'); b(q, w, 0.75, 0.06, 0, 0, -d / 2 + 0.03, 'oakd'); b(q, 0.6, 0.1, 0.38, 0, 0.48, -d / 2 + 0.35, 'enamel'); b(q, w - 0.04, 0.06, d * 0.6, 0, 0.47, d * 0.17, 'blue'); }
@@ -942,61 +941,111 @@
     P.rooms.forEach((R, ri) => {
       slab(R, 0.16, 0.14, FM); if (st > 1) slab(R, hs + 0.12, 0.14, 'white');
       const xs = R.map(p2 => p2[0]), zs = R.map(p2 => p2[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), c = R.reduce((a2, p2) => [a2[0] + p2[0] / R.length, a2[1] + p2[1] / R.length], [0, 0]);
-      if (P.roof === 1) { slab(R, h + 0.25, 0.2, 'white', 1.06); slab(R, h + 0.3, 0.04, 'grey', 0.96); }
+      if (PE.on) { /* 建築中は屋根を外す */ }
+      else if (P.roof === 1) { slab(R, h + 0.25, 0.2, 'white', 1.06); slab(R, h + 0.3, 0.04, 'grey', 0.96); }
       else if (P.roof > 1) { slab(R, h + 0.12, 0.06, 'white'); K.roof(q, x1 - x0 + 1.1, z1 - z0 + 1.1, Math.max(0.9, Math.min(x1 - x0, z1 - z0) * 0.24), (x0 + x1) / 2, h + 0.1, (z0 + z1) / 2, P.roof === 2 ? 'kawara' : 'slate', { roof: 0 }); }
-      if (P.roof && ri < 4) { const cy = (st > 1 ? hs : h) + 0.02; K.cyl(q, 0.22, 0.05, c[0], cy - 0.05, c[1], 'shojip', { seg: 14 }); const l = new T.PointLight(0xfff1dc, 9, 11, 1.5); l.position.set(c[0], cy - 0.3, c[1]); q.parent.add(l); }
+      if (P.roof && ri < 4 && !PE.on) { const cy = (st > 1 ? hs : h) + 0.02; K.cyl(q, 0.22, 0.05, c[0], cy - 0.05, c[1], 'shojip', { seg: 14 }); const l = new T.PointLight(0xfff1dc, 9, 11, 1.5); l.position.set(c[0], cy - 0.3, c[1]); q.parent.add(l); }
     });
     (P.furn || []).forEach(f => { furnish(q, f); const F = FURN[f.k], w2 = (f.r % 2 ? F[3] : F[2]) / 2, d2 = (f.r % 2 ? F[2] : F[3]) / 2; if (F[2] * F[3] > 0.5) segs.push([cx + f.x - w2 + 0.3, cz + f.z, cx + f.x + w2 - 0.3, cz + f.z], [cx + f.x, cz + f.z - d2 + 0.3, cx + f.x, cz + f.z + d2 - 0.3]); });
-    TOWN.segs = segs; TOWN.roomsW = P.roof ? P.rooms.map(R => R.map(p2 => [cx + p2[0], cz + p2[1]])) : null;
+    TOWN.segs = segs; TOWN.roomsW = P.roof && !PE.on ? P.rooms.map(R => R.map(p2 => [cx + p2[0], cz + p2[1]])) : null;
   }
-  function planDraw() {
-    const c = $('#plan-c'), P = TOWN.plan, r2 = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    if (c.width !== Math.round(r2.width * dpr)) { c.width = Math.round(r2.width * dpr); c.height = Math.round(r2.height * dpr); }
-    const x = c.getContext('2d'), Wp = c.width, Hp = c.height, sc = Math.min(Wp / 21, Hp / 17.6), ox = Wp / 2, oy = Hp / 2 + sc * 0.3, X = v => ox + v * sc, Z = v => oy + v * sc;
-    PE.map = { sc: sc / dpr, ox: ox / dpr, oy: oy / dpr };
-    x.clearRect(0, 0, Wp, Hp); x.fillStyle = '#d9e6c8'; x.fillRect(X(-10), Z(-8), 20 * sc, 16 * sc);
-    x.strokeStyle = 'rgba(0,0,0,.08)'; x.lineWidth = 1; for (let v = -10; v <= 10; v++) { x.beginPath(); x.moveTo(X(v), Z(-8)); x.lineTo(X(v), Z(8)); x.stroke(); } for (let v = -8; v <= 8; v++) { x.beginPath(); x.moveTo(X(-10), Z(v)); x.lineTo(X(10), Z(v)); x.stroke(); }
-    x.strokeStyle = '#7a8a5a'; x.lineWidth = 2 * dpr; x.strokeRect(X(-10), Z(-8), 20 * sc, 16 * sc);
-    x.fillStyle = '#666'; x.font = `${11 * dpr}px sans-serif`; x.textAlign = 'center'; x.fillText('▲ 通り（北）　1マス = 1m　敷地 20m × 16m', Wp / 2, Z(-8) - 6 * dpr);
-    P.rooms.forEach(R => { x.fillStyle = 'rgba(214,170,110,.45)'; x.beginPath(); R.forEach((p2, i) => (i ? x.lineTo(X(p2[0]), Z(p2[1])) : x.moveTo(X(p2[0]), Z(p2[1])))); x.fill(); const cc = R.reduce((a2, p2) => [a2[0] + p2[0] / R.length, a2[1] + p2[1] / R.length], [0, 0]), a = polyA(R); x.fillStyle = '#5b3d00'; x.font = `bold ${12 * dpr}px sans-serif`; x.fillText(`${a.toFixed(1)}㎡（${(a / 1.62).toFixed(1)}畳）`, X(cc[0]), Z(cc[1])); });
-    P.walls.forEach(w => { x.strokeStyle = '#1b2333'; x.lineWidth = 5 * dpr; x.lineCap = 'round'; x.beginPath(); x.moveTo(X(w.a[0]), Z(w.a[1])); x.lineTo(X(w.b[0]), Z(w.b[1])); x.stroke(); const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); x.fillStyle = '#1d4fd8'; x.font = `${10 * dpr}px sans-serif`; x.fillText(L.toFixed(1), X((w.a[0] + w.b[0]) / 2) + 9 * dpr, Z((w.a[1] + w.b[1]) / 2) - 5 * dpr); });
-    P.ops.forEach(o => { const w = P.walls.find(q2 => q2.id === o.w); if (!w) return; const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), wd = o.k === 'win' ? 1.6 : 0.9, c0 = Math.max(wd / 2, Math.min(L - wd / 2, o.t * L)), ux = (w.b[0] - w.a[0]) / L, uz = (w.b[1] - w.a[1]) / L; x.strokeStyle = o.k === 'win' ? '#39b6ff' : '#f08300'; x.lineWidth = 7 * dpr; x.lineCap = 'butt'; x.beginPath(); x.moveTo(X(w.a[0] + ux * (c0 - wd / 2)), Z(w.a[1] + uz * (c0 - wd / 2))); x.lineTo(X(w.a[0] + ux * (c0 + wd / 2)), Z(w.a[1] + uz * (c0 + wd / 2))); x.stroke(); });
-    (P.furn || []).forEach(f => { const F = FURN[f.k], w2 = f.r % 2 ? F[3] : F[2], d2 = f.r % 2 ? F[2] : F[3]; x.fillStyle = 'rgba(120,80,30,.75)'; x.fillRect(X(f.x - w2 / 2), Z(f.z - d2 / 2), w2 * sc, d2 * sc); x.fillStyle = '#fff'; x.font = `${9 * dpr}px sans-serif`; x.fillText(F[0].slice(0, 2), X(f.x), Z(f.z) + 3 * dpr); });
-    if (PE.chain) { PE.chain.forEach((p2, i) => { x.fillStyle = i ? '#1b2333' : '#e2231a'; x.beginPath(); x.arc(X(p2[0]), Z(p2[1]), (i ? 4 : 7) * dpr, 0, 7); x.fill(); }); }
-    const tot = planCost(P), need = Math.max(0, tot - (TOWN.planPaid || 0));
-    $('#plan-s').textContent = PE.chain ? '次の角を押す。赤い点に戻ると部屋が閉じる' : PE.mode === 'wall' ? '角を順に押して壁を引く' : PE.mode === 'del' ? '消したい壁・窓・扉・家具を押す' : PE.mode === 'furn' ? '置く場所を押す。置いた家具を押すと回る' : '壁の上を押して入れる';
-    $('#plan-go').textContent = need ? `建てる ¥${need.toLocaleString()}（所持 ¥${(TOWN.yen || 0).toLocaleString()}）` : '建てる（追加の費用なし）';
+  /* 建築モード: 敷地を斜め上から見て、地面を直接押して建てる。下の絵つきパレットで道具と仕様を選ぶ。押した瞬間に建ち、お金が減る */
+  const icon = (kind, v) => {
+    const c = document.createElement('canvas'); c.width = c.height = 104; const x = c.getContext('2d'), S = 104, rr = (a, b2, w, h, col) => { x.fillStyle = col; x.fillRect(a, b2, w, h); }, circ = (a, b2, r2, col) => { x.fillStyle = col; x.beginPath(); x.arc(a, b2, r2, 0, 7); x.fill(); };
+    rr(0, 0, S, S, '#dfe5ef');
+    if (kind === 'pen') { rr(0, 0, S, S, '#cfe3b4'); x.strokeStyle = '#2b3550'; x.lineWidth = 10; x.lineJoin = 'round'; x.beginPath(); x.moveTo(20, 80); x.lineTo(20, 26); x.lineTo(84, 26); x.stroke(); circ(20, 80, 9, '#e2231a'); circ(84, 26, 7, '#2b3550'); }
+    else if (kind === 'mat') { const C = ['#f3f1ea', '#b98a55', '#2b2b2e', '#a5482f', '#b4b6b8'][v]; rr(0, 0, S, S, C); x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2; if (v === 1 || v === 2) for (let k = 13; k < S; k += 13) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, S); x.stroke(); } if (v === 3) for (let r2 = 0; r2 < 8; r2++) { x.strokeStyle = '#e8d8c8'; x.beginPath(); x.moveTo(0, r2 * 13); x.lineTo(S, r2 * 13); x.stroke(); for (let k = r2 % 2 ? 0 : 13; k < S; k += 26) { x.beginPath(); x.moveTo(k, r2 * 13); x.lineTo(k, r2 * 13 + 13); x.stroke(); } } if (v === 4) for (let a = 26; a < S; a += 52) for (let b2 = 20; b2 < S; b2 += 32) circ(a, b2, 3, 'rgba(0,0,0,.3)'); }
+    else if (kind === 'h') { rr(0, 0, S, S, '#cfe3b4'); const hh = 22 + (v - 2.4) * 22; rr(38, 90 - hh, 28, hh, '#2b3550'); x.fillStyle = '#1a1f2b'; x.font = 'bold 24px sans-serif'; x.textAlign = 'center'; x.fillText(v + 'm', S / 2, 26); }
+    else if (kind === 'win') { rr(0, 0, S, S, '#f3f1ea'); rr(22, 24, 60, 56, '#fff'); rr(27, 29, 50, 46, '#8fd0f5'); rr(50, 29, 4, 46, '#fff'); rr(27, 50, 50, 4, '#fff'); }
+    else if (kind === 'door') { rr(0, 0, S, S, '#f3f1ea'); rr(32, 14, 40, 78, '#7a4a25'); rr(37, 20, 30, 30, '#8f5a30'); rr(37, 56, 30, 30, '#8f5a30'); circ(64, 54, 4, '#ffd23c'); }
+    else if (kind === 'floor') { const C = ['#b78654', '#e6e6e0', '#b9c486', '#b4b6b8'][v]; rr(0, 0, S, S, C); x.strokeStyle = 'rgba(0,0,0,.22)'; x.lineWidth = 2; if (v === 0) for (let k = 0; k < S; k += 17) { x.beginPath(); x.moveTo(0, k); x.lineTo(S, k); x.stroke(); x.beginPath(); x.moveTo((k * 3) % S, k); x.lineTo((k * 3) % S, k + 17); x.stroke(); } if (v === 1) for (let k = 26; k < S; k += 26) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, S); x.moveTo(0, k); x.lineTo(S, k); x.stroke(); } if (v === 2) { x.strokeStyle = '#2f3b22'; x.lineWidth = 6; x.strokeRect(3, 3, S - 6, S / 2 - 4); x.strokeRect(3, S / 2 + 1, S - 6, S / 2 - 4); } }
+    else if (kind === 'roof' || kind === 'st') { rr(0, 0, S, S, '#bfe0f5'); rr(0, 84, S, 20, '#8fbf6a'); const two = kind === 'st' && v === 2, top = two ? 34 : 54; rr(26, top, 52, 84 - top, '#f3f1ea'); rr(44, 64, 14, 20, '#7a4a25'); if (two) { rr(32, 40, 12, 10, '#8fd0f5'); rr(60, 40, 12, 10, '#8fd0f5'); }
+      if (kind === 'st' || v === 1) rr(20, top - 8, 64, 8, '#8d9196'); else if (v === 0) { x.setLineDash([6, 5]); x.strokeStyle = '#555'; x.lineWidth = 3; x.strokeRect(22, top - 6, 60, 6); x.setLineDash([]); } else { x.fillStyle = v === 2 ? '#3b4048' : '#5e6a78'; x.beginPath(); x.moveTo(14, top); x.lineTo(52, top - 30); x.lineTo(90, top); x.fill(); } }
+    else if (kind === 'del') { rr(0, 0, S, S, '#ffe3e0'); x.strokeStyle = '#e2231a'; x.lineWidth = 12; x.lineCap = 'round'; x.beginPath(); x.moveTo(30, 30); x.lineTo(74, 74); x.moveTo(74, 30); x.lineTo(30, 74); x.stroke(); }
+    else if (kind === 'clr') { rr(0, 0, S, S, '#ffe3e0'); rr(32, 36, 40, 50, '#b3372f'); rr(26, 26, 52, 8, '#b3372f'); rr(44, 18, 16, 8, '#b3372f'); [42, 52, 62].forEach(a => rr(a - 2, 44, 4, 34, '#ffe3e0')); }
+    else if (kind === 'furn') { rr(0, 0, S, S, '#d9b98a'); const W2 = '#7a4a25';
+      if (v === 'bed') { rr(30, 12, 44, 80, W2); rr(34, 16, 36, 72, '#fff'); rr(40, 20, 24, 14, '#dfe5ef'); rr(34, 44, 36, 44, '#3f6fb5'); }
+      else if (v === 'sofa') { rr(14, 34, 76, 40, '#5a5f68'); rr(14, 34, 76, 10, '#42464d'); rr(14, 34, 9, 40, '#42464d'); rr(81, 34, 9, 40, '#42464d'); rr(26, 48, 24, 22, '#8d9196'); rr(54, 48, 24, 22, '#8d9196'); }
+      else if (v === 'table') { [[30, 16], [58, 16], [30, 74], [58, 74]].forEach(p2 => rr(p2[0], p2[1], 16, 14, W2)); rr(18, 32, 68, 40, '#c99a5e'); }
+      else if (v === 'kitchen') { rr(8, 34, 88, 30, '#f3f1ea'); rr(8, 34, 88, 5, '#b9bdc2'); circ(30, 50, 9, '#8d9196'); circ(66, 50, 6, '#222'); circ(82, 50, 6, '#222'); }
+      else if (v === 'shelf') { rr(16, 38, 72, 22, W2); ['#e2231a', '#1c6fd1', '#f2b90f', '#2a9d4b', '#fff', '#e2231a', '#1c6fd1'].forEach((c2, k) => rr(20 + k * 9.5, 41, 7, 16, c2)); }
+      else if (v === 'desk') { rr(18, 26, 68, 30, '#c99a5e'); rr(40, 30, 24, 14, '#222'); circ(52, 74, 13, '#5a5f68'); }
+      else if (v === 'tv') { rr(14, 44, 76, 20, W2); rr(22, 38, 60, 8, '#111'); }
+      else if (v === 'bath') { rr(14, 30, 76, 44, '#fff'); x.fillStyle = '#7cc7ee'; x.beginPath(); x.roundRect(22, 37, 60, 30, 12); x.fill(); }
+      else if (v === 'toilet') { rr(38, 16, 28, 16, '#fff'); x.fillStyle = '#fff'; x.beginPath(); x.ellipse(52, 56, 16, 24, 0, 0, 7); x.fill(); x.fillStyle = '#cfd6df'; x.beginPath(); x.ellipse(52, 58, 9, 15, 0, 0, 7); x.fill(); }
+      else if (v === 'plant') { circ(52, 52, 26, '#2f7d3a'); circ(42, 44, 12, '#49a356'); circ(62, 58, 11, '#49a356'); circ(52, 52, 7, '#fff'); }
+      else if (v === 'lamp') { circ(52, 52, 34, 'rgba(255,220,120,.55)'); circ(52, 52, 18, '#ffe9a8'); circ(52, 52, 6, '#222'); } }
+    return c;
+  };
+  const TABS = [
+    ['壁', 'wall', () => [{ n: '壁を引く', ic: ['pen'], m: 'wall' }, 0].concat(['白い壁', '板張り', '黒い板', '煉瓦', '打放し'].map((n, i) => ({ n, ic: ['mat', i], set: ['mat', i] })), [0], [2.4, 2.7, 3.5, 5].map(v => ({ n: '高さ', ic: ['h', v], set: ['h', v] })))],
+    ['窓・扉', 'win', () => [{ n: '窓', ic: ['win'], m: 'win', p: 150 }, { n: '扉', ic: ['door'], m: 'door', p: 200 }]],
+    ['床', null, () => ['板', 'タイル', '畳', 'コンクリート'].map((n, i) => ({ n, ic: ['floor', i], set: ['floor', i] }))],
+    ['屋根', null, () => [['陸屋根', 1], ['瓦', 2], ['スレート', 3], ['なし', 0]].map(o => ({ n: o[0], ic: ['roof', o[1]], set: ['roof', o[1]] })).concat([0, { n: '平屋', ic: ['st', 1], set: ['st', 1] }, { n: '2階建て', ic: ['st', 2], set: ['st', 2] }])],
+    ['家具', 'furn', () => Object.keys(FURN).map(k => ({ n: FURN[k][0], ic: ['furn', k], m: 'furn', fk: k, p: FURN[k][1] }))],
+    ['消す', 'del', () => [{ n: '押して消す', ic: ['del'], m: 'del' }, { n: '全部消す', ic: ['clr'], act: 'clr' }]],
+  ];
+  function planDraw() {                                   // 上の帯と、敷地の上の目印（方眼・引いている途中の角）を更新
+    if (!PE.on) return;
+    const P = TOWN.plan, H = TOWN.homeR, cx = (H[0] + H[1]) / 2, cz = (H[2] + H[3]) / 2;
+    $('#bld-coin').textContent = (TOWN.yen || 0).toLocaleString();
+    const area = P.rooms.reduce((a, R) => a + polyA(R), 0);
+    $('#bld-info').textContent = (area ? `${area.toFixed(1)}㎡・${(area / 1.62).toFixed(1)}畳　` : '') + (PE.chain ? '次の角へ。赤い杭で閉じる' : PE.mode === 'wall' ? '地面を押して角を打つ' : PE.mode === 'del' ? '消す物を押す' : PE.mode === 'furn' ? '置く・押して回す' : '壁を押す');
+    if (PE.fx) TOWN.g.remove(PE.fx);
+    const fx = (PE.fx = new T.Group()); fx.userData.keep = 1; fx.position.set(cx, 0.2, cz);
+    const pts = []; for (let v = -10; v <= 10; v++) pts.push(v, 0, -8, v, 0, 8); for (let v = -8; v <= 8; v++) pts.push(-10, 0, v, 10, 0, v);
+    const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); fx.add(new T.LineSegments(gg, new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })));
+    (PE.chain || []).forEach((p2, i) => { const m = new T.Mesh(new T.CylinderGeometry(i ? 0.12 : 0.22, i ? 0.12 : 0.22, i ? 1.2 : 1.8, 10), new T.MeshBasicMaterial({ color: i ? 0xffffff : 0xe2231a })); m.position.set(p2[0], i ? 0.6 : 0.9, p2[1]); fx.add(m); });
+    TOWN.g.add(fx);
   }
-  function planOpen() { const P = TOWN.plan; $('#plan-hh').value = String(P.h); $('#plan-mat').value = String(P.mat); $('#plan-fl').value = String(P.floor); $('#plan-rf').value = String(P.roof); $('#plan-st').value = String(P.st || 1); if (!P.furn) P.furn = []; PE.chain = null; $('#plan').hidden = false; planDraw(); }
+  function bldTray() {
+    const tabs = $('#bld-tabs'), box = $('#bld-items'), P = TOWN.plan; tabs.innerHTML = ''; box.innerHTML = '';
+    TABS.forEach((t, i) => { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = t[0]; if (i === PE.tab) bt.className = 'on'; bt.addEventListener('click', () => { PE.tab = i; if (t[1]) { PE.mode = t[1]; PE.chain = null; } sfx('step', 3, 0.08); bldTray(); planDraw(); }); tabs.appendChild(bt); });
+    TABS[PE.tab][2]().forEach(o => {
+      if (!o) { const d = document.createElement('div'); d.className = 'sep'; box.appendChild(d); return; }
+      const bt = document.createElement('button'); bt.type = 'button'; bt.appendChild(icon(o.ic[0], o.ic[1])); const nm = document.createElement('b'); nm.textContent = o.n; bt.appendChild(nm); if (o.p) { const pr = document.createElement('i'); pr.textContent = o.p.toLocaleString(); bt.appendChild(pr); }
+      if ((o.m && PE.mode === o.m && (!o.fk || PE.fk === o.fk)) || (o.set && (P[o.set[0]] || (o.set[0] === 'st' ? 1 : 0)) === o.set[1])) bt.className = 'on';
+      bt.addEventListener('click', () => {
+        if (o.m) { PE.mode = o.m; if (o.fk) PE.fk = o.fk; PE.chain = null; sfx('step', 3, 0.08); }
+        else if (o.set) { const prev = JSON.stringify(P); P[o.set[0]] = o.set[1]; planPay(prev); }
+        else if (o.act === 'clr') { PE.hist.push(JSON.stringify(P)); Object.assign(P, { walls: [], ops: [], rooms: [], furn: [] }); PE.chain = null; buildHome(); sfx('land'); }
+        bldTray(); planDraw();
+      });
+      box.appendChild(bt);
+    });
+  }
+  function planPay(prev) {                                // 変えた分の差額をその場で払う。足りなければ元に戻す
+    const P = TOWN.plan, tot = planCost(P), need = Math.max(0, tot - (TOWN.planPaid || 0));
+    if (need > TOWN.yen) { Object.assign(P, JSON.parse(prev)); PE.hist.pop(); sfx('ng'); toast(`お金が足りない（あと ${(need - TOWN.yen).toLocaleString()}）。街で稼ごう`); return false; }
+    if (need) { TOWN.yen -= need; TOWN.planPaid = tot; pop('−' + need.toLocaleString()); sfx('pick', 0.8); }
+    buildHome(); lvHud(); saveTown(); return true;
+  }
+  function planOpen() { const P = TOWN.plan; if (!P.furn) P.furn = []; P.on = 1; PE.on = 1; PE.chain = null; PE.tab = 0; PE.mode = 'wall'; PE.fk = PE.fk || 'bed'; document.body.classList.add('build'); $('#bld').hidden = false; buildHome(); bldTray(); planDraw(); }
+  function planClose() { PE.on = 0; PE.chain = null; if (PE.fx) { TOWN.g.remove(PE.fx); PE.fx = null; } document.body.classList.remove('build'); $('#bld').hidden = true; buildHome(); saveTown(); sfx('lv'); pop('完成！', 'lv'); }
   function planTap(mx, mz) {
-    const P = TOWN.plan, snap = v => Math.round(v * 2) / 2, p2 = [Math.max(-9.5, Math.min(9.5, snap(mx))), Math.max(-7.5, Math.min(7.5, snap(mz)))];
+    const P = TOWN.plan, prev = JSON.stringify(P), snap = v => Math.round(v * 2) / 2, p2 = [Math.max(-9.5, Math.min(9.5, snap(mx))), Math.max(-7.5, Math.min(7.5, snap(mz)))];
+    if (Math.abs(mx) > 10.5 || Math.abs(mz) > 8.5) return;
     const nearW = lim => { let best = null, bd = lim; P.walls.forEach(w => { const d = segD(mx, mz, w.a[0], w.a[1], w.b[0], w.b[1]); if (d < bd) { bd = d; best = w; } }); return best; };
-    PE.hist.push(JSON.stringify(P)); if (PE.hist.length > 40) PE.hist.shift();
-    const nf = () => { let bi = -1, bd = 0.7; (P.furn || []).forEach((f, i) => { const d = Math.hypot(f.x - mx, f.z - mz); if (d < bd) { bd = d; bi = i; } }); return bi; };
-    if (PE.mode === 'furn') { const i = nf(); if (i >= 0) P.furn[i].r = (P.furn[i].r + 1) % 4; else (P.furn = P.furn || []).push({ k: $('#plan-fk').value, x: Math.round(mx * 4) / 4, z: Math.round(mz * 4) / 4, r: 0 }); sfx('step', 3, 0.1); planDraw(); return; }
-    if (PE.mode === 'del') { const i = nf(); if (i >= 0) { P.furn.splice(i, 1); planDraw(); return; } }
-    if (PE.mode === 'wall') {
-      if (!PE.chain) PE.chain = [p2];
-      else { const l = PE.chain[PE.chain.length - 1]; if (l[0] === p2[0] && l[1] === p2[1]) return; P.walls.push({ id: ++P.n, a: l, b: p2 }); if (p2[0] === PE.chain[0][0] && p2[1] === PE.chain[0][1] && PE.chain.length >= 3) { P.rooms.push(PE.chain.slice()); PE.chain = null; sfx('ok'); } else { PE.chain.push(p2); sfx('step', 3, 0.1); } }
+    const nf = () => { let bi = -1, bd = 0.8; (P.furn || []).forEach((f, i) => { const d = Math.hypot(f.x - mx, f.z - mz); if (d < bd) { bd = d; bi = i; } }); return bi; };
+    PE.hist.push(prev); if (PE.hist.length > 40) PE.hist.shift();
+    let changed = true;
+    if (PE.mode === 'furn') { const i = nf(); if (i >= 0) P.furn[i].r = (P.furn[i].r + 1) % 4; else P.furn.push({ k: PE.fk, x: Math.round(mx * 4) / 4, z: Math.round(mz * 4) / 4, r: 0 }); }
+    else if (PE.mode === 'wall') {
+      if (!PE.chain) { PE.chain = [p2]; changed = false; sfx('step', 3, 0.1); }
+      else { const l = PE.chain[PE.chain.length - 1]; if (l[0] === p2[0] && l[1] === p2[1]) { PE.chain = null; changed = false; } else { P.walls.push({ id: ++P.n, a: l, b: p2 }); if (p2[0] === PE.chain[0][0] && p2[1] === PE.chain[0][1] && PE.chain.length >= 3) { P.rooms.push(PE.chain.slice()); PE.chain = null; setTimeout(() => sfx('ok'), 120); } else PE.chain.push(p2); } }
     } else if (PE.mode === 'del') {
-      let bo = -1, bd = 0.8; P.ops.forEach((o, i) => { const w = P.walls.find(q2 => q2.id === o.w); if (!w) return; const d = Math.hypot(w.a[0] + (w.b[0] - w.a[0]) * o.t - mx, w.a[1] + (w.b[1] - w.a[1]) * o.t - mz); if (d < bd) { bd = d; bo = i; } });
-      if (bo >= 0) P.ops.splice(bo, 1); else { const w = nearW(0.7); if (w) { P.walls = P.walls.filter(q2 => q2 !== w); P.ops = P.ops.filter(o => o.w !== w.id); const same = (u, v) => u[0] === v[0] && u[1] === v[1]; P.rooms = P.rooms.filter(R => !R.some((u, i) => { const v = R[(i + 1) % R.length]; return (same(u, w.a) && same(v, w.b)) || (same(u, w.b) && same(v, w.a)); })); } }
-    } else { const w = nearW(0.9); if (w) { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], t = Math.max(0, Math.min(1, ((mx - w.a[0]) * dx + (mz - w.a[1]) * dz) / (dx * dx + dz * dz))); P.ops.push({ w: w.id, t, k: PE.mode }); sfx('step', 4, 0.1); } }
+      const fi = nf(); let bo = -1, bd = 0.9; P.ops.forEach((o, i) => { const w = P.walls.find(q2 => q2.id === o.w); if (!w) return; const d = Math.hypot(w.a[0] + (w.b[0] - w.a[0]) * o.t - mx, w.a[1] + (w.b[1] - w.a[1]) * o.t - mz); if (d < bd) { bd = d; bo = i; } });
+      if (fi >= 0) P.furn.splice(fi, 1); else if (bo >= 0) P.ops.splice(bo, 1); else { const w = nearW(0.8); if (w) { P.walls = P.walls.filter(q2 => q2 !== w); P.ops = P.ops.filter(o => o.w !== w.id); const same = (u, v) => u[0] === v[0] && u[1] === v[1]; P.rooms = P.rooms.filter(R => !R.some((u, i) => { const v = R[(i + 1) % R.length]; return (same(u, w.a) && same(v, w.b)) || (same(u, w.b) && same(v, w.a)); })); } else changed = false; }
+      if (changed) sfx('land');
+    } else { const w = nearW(1.0); if (w) { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], t = Math.max(0, Math.min(1, ((mx - w.a[0]) * dx + (mz - w.a[1]) * dz) / (dx * dx + dz * dz))); P.ops.push({ w: w.id, t, k: PE.mode }); } else changed = false; }
+    if (changed) { const ch = PE.chain; if (!planPay(prev)) PE.chain = ch && ch.length > 1 ? ch.slice(0, -1) : ch; } else PE.hist.pop();
     planDraw();
   }
-  $('#plan-c').addEventListener('pointerup', e => { const r2 = e.currentTarget.getBoundingClientRect(), m = PE.map; if (m) planTap((e.clientX - r2.left - m.ox) / m.sc, (e.clientY - r2.top - m.oy) / m.sc); });
-  document.querySelectorAll('#plan-t [data-m]').forEach(bt => bt.addEventListener('click', () => { PE.mode = bt.dataset.m; PE.chain = null; document.querySelectorAll('#plan-t [data-m]').forEach(o => o.classList.toggle('on', o === bt)); planDraw(); }));
-  $('#plan-end').addEventListener('click', () => { PE.chain = null; planDraw(); });
-  $('#plan-undo').addEventListener('click', () => { const h = PE.hist.pop(); if (h) { TOWN.plan = Object.assign(JSON.parse(h), { on: TOWN.plan.on }); PE.chain = null; planDraw(); } });
-  $('#plan-clr').addEventListener('click', () => { PE.hist.push(JSON.stringify(TOWN.plan)); Object.assign(TOWN.plan, { walls: [], ops: [], rooms: [], furn: [] }); PE.chain = null; planDraw(); });
-  [['#plan-hh', 'h'], ['#plan-mat', 'mat'], ['#plan-fl', 'floor'], ['#plan-rf', 'roof'], ['#plan-st', 'st']].forEach(o => $(o[0]).addEventListener('change', e => { TOWN.plan[o[1]] = +e.target.value; planDraw(); }));
-  $('#plan-x').addEventListener('click', () => { $('#plan').hidden = true; saveTown(); });
-  $('#plan-go').addEventListener('click', () => {
-    const P = TOWN.plan, tot = planCost(P), need = Math.max(0, tot - (TOWN.planPaid || 0));
-    if (!P.walls.length) { toast('まず壁を引いてください'); return; }
-    if (need > TOWN.yen) { sfx('ng'); toast(`あと ¥${(need - TOWN.yen).toLocaleString()} 足りない。壁を短くするか、街で稼ごう`); return; }
-    TOWN.yen -= need; TOWN.planPaid = Math.max(TOWN.planPaid || 0, tot); P.on = 1; PE.chain = null; buildHome(); $('#plan').hidden = true; sfx('lv'); if (need) { pop('−¥' + need.toLocaleString()); gain(Math.round(need / 40), '我が家'); } pop('完成！', 'lv'); lvHud(); saveTown();
-  });
+  { let dn = null; const el = R.domElement;                // 3Dの地面を押した位置を、敷地の座標に直す
+    el.addEventListener('pointerdown', e => { dn = [e.clientX, e.clientY]; });
+    el.addEventListener('pointerup', e => { if (!PE.on || !dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 12) return; const r2 = el.getBoundingClientRect(), v = new T.Vector3(((e.clientX - r2.left) / r2.width) * 2 - 1, -((e.clientY - r2.top) / r2.height) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize(); if (v.y > -0.01) return; const t = (0.2 - cam.position.y) / v.y, H = TOWN.homeR; planTap(cam.position.x + v.x * t - (H[0] + H[1]) / 2, cam.position.z + v.z * t - (H[2] + H[3]) / 2); }); }
+  $('#bld-undo').addEventListener('click', () => { const h = PE.hist.pop(); if (h) { Object.assign(TOWN.plan, JSON.parse(h), { on: 1 }); PE.chain = null; buildHome(); sfx('step', 2, 0.1); bldTray(); planDraw(); } });
+  $('#bld-ok').addEventListener('click', planClose);
   function homeMenu() {
     const box = $('#book-l'); box.innerHTML = ''; $('#book-h b').textContent = '我が家';
     { const bt = document.createElement('button'); bt.type = 'button'; bt.style.cssText = 'grid-column:1/-1;background:#1f8a4c;color:#fff'; bt.innerHTML = '<b>間取りを自分で描いて建てる</b><span>壁を引き、窓と扉を入れ、高さと素材を決める</span>'; bt.addEventListener('click', () => { $('#book').hidden = true; planOpen(); }); box.appendChild(bt);
@@ -1804,6 +1853,7 @@
     sun.target.position.set(W.x, W.y, W.z);
     const sc = sun.shadow.camera;
     if (sc.right !== 48) { sc.left = sc.bottom = -48; sc.right = sc.top = 48; sc.near = 20; sc.far = 420; sc.updateProjectionMatrix(); }
+    if (PE.on) { const H = TOWN.homeR, cx = (H[0] + H[1]) / 2, cz = (H[2] + H[3]) / 2, hf = Math.atan(Math.tan(29 * Math.PI / 180) * cam.aspect), dist = Math.max(20, 10.4 / Math.tan(hf)); cam.fov = 58; cam.position.set(cx, dist * 0.84, cz + 3 + dist * 0.54); cam.lookAt(cx, 0, cz + (cam.aspect < 1 ? 3.5 : 1.5)); cam.near = 0.5; hero.visible = false; scene.fog.near = 300; scene.fog.far = 600; }
     cam.updateProjectionMatrix();
   }
   function townHud() {
@@ -1883,7 +1933,7 @@
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
   window.__meshCount = () => { let n = 0; world.traverse(o => { if (o.isMesh && o.visible) n++; }); return n; };
-  window.__app = { R, TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, act, book, store, buildHome, homeMenu, planOpen, planTap, jump, gain, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  window.__app = { R, TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, act, book, store, buildHome, homeMenu, planOpen, planTap, planClose, PE, jump, gain, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
   const T0 = performance.now(), tm = window.__tm = {};
   const boot = saved => Promise.all([K.preload('assets/').then(() => { tm.img = performance.now() - T0; }), K.loadModels('assets/').then(() => { tm.plants = performance.now() - T0; }), loadSky('assets/').then(() => { tm.sky = performance.now() - T0; })]).then(() => { start(saved); tm.start = performance.now() - T0; });
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});

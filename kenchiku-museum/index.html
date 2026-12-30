@@ -123,16 +123,29 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #book-l button b{font-size:13.5px}#book-l button.no{opacity:.5}#book-l button u{text-decoration:none;color:#b88400}
 #q-t{height:4px;border-radius:2px;background:rgba(0,0,0,.12);overflow:hidden}#q-t i{display:block;height:100%;background:#e0a100;width:100%}
 #q-t.go i{animation:qt 8s linear forwards}@keyframes qt{to{width:0}}
-#plan{position:absolute;inset:0;z-index:17;background:var(--panel);display:flex;flex-direction:column;gap:6px;padding:10px;touch-action:none}
-#plan-h{display:flex;align-items:center;gap:10px}#plan-h b{font-family:var(--display);font-size:16px}#plan-s{flex:1;font-size:12px;color:var(--mute)}
-#plan-x{padding:6px 14px;border-radius:999px;border:1px solid var(--line);font-size:12.5px}
-#plan-c{flex:1;min-height:0;width:100%;border:1px solid var(--line);border-radius:8px;background:#f6f4ec;touch-action:none}
-#plan-t,#plan-o{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#plan-t button,#plan-o button{padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--soft);font-size:13px}
-#plan-t select{padding:8px 4px;border-radius:8px;border:1px solid var(--line);font-size:13px}
-#plan-t button.on{background:#1b2333;color:#fff}
-#plan-o label{font-size:12px;display:flex;align-items:center;gap:4px}#plan-o select{padding:7px 4px;border-radius:8px;border:1px solid var(--line);font-size:13px}
-#plan-o #plan-go{margin-left:auto;background:#1f8a4c;color:#fff;border-color:transparent;font-weight:700}
+body.build #tbar,body.build #modes,body.build #mini,body.build #tbtn,body.build #joy,body.build #say{display:none!important}
+#bld{position:absolute;inset:0;z-index:14;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;font-family:var(--display),sans-serif}
+#bld>*{pointer-events:auto}
+#bld-top{margin:calc(env(safe-area-inset-top) + 10px) 10px 0;display:flex;align-items:center;gap:8px}
+#bld-coin{background:#1a1f2b;color:#ffd23c;font-weight:800;font-size:16px;padding:8px 14px 8px 10px;border-radius:999px;border:2px solid #ffd23c;box-shadow:0 3px 0 rgba(0,0,0,.35);white-space:nowrap}
+#bld-coin::before{content:'';display:inline-block;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f2b400 60%,#a86c00);margin-right:7px;vertical-align:-2px}
+#bld-info{flex:1;min-width:0;color:#fff;font-size:12.5px;font-weight:700;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.6);line-height:1.35}
+#bld-undo,#bld-ok{border:0;border-radius:999px;font-weight:800;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+#bld-undo{width:42px;height:42px;font-size:20px;background:#fff;color:#1a1f2b}
+#bld-ok{padding:11px 18px;font-size:15px;background:#3dbb5d;color:#fff}
+#bld-undo:active,#bld-ok:active,#bld-items button:active{transform:translateY(2px);box-shadow:none}
+#bld-tray{background:linear-gradient(#232a3a,#161b27);border-top:3px solid #ffd23c;border-radius:18px 18px 0 0;padding:8px 8px calc(env(safe-area-inset-bottom) + 10px);box-shadow:0 -6px 24px rgba(0,0,0,.35)}
+#bld-tabs{display:flex;gap:4px;margin-bottom:8px}
+#bld-tabs button{flex:1;border:0;border-radius:10px;padding:8px 2px;font-size:12.5px;font-weight:800;background:#2e3750;color:#aeb7cc}
+#bld-tabs button.on{background:#ffd23c;color:#1a1f2b}
+#bld-items{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
+#bld-items::-webkit-scrollbar{display:none}
+#bld-items button{flex:0 0 76px;border:0;border-radius:12px;background:#eef1f7;padding:5px 3px 5px;display:flex;flex-direction:column;align-items:center;gap:1px;box-shadow:0 3px 0 #0b0e15;position:relative}
+#bld-items button canvas{width:52px;height:52px;border-radius:8px}
+#bld-items button b{font-size:10.5px;color:#1a1f2b;white-space:nowrap;line-height:1.2}
+#bld-items button i{font-style:normal;font-size:10.5px;font-weight:800;color:#b07a00;line-height:1.2}
+#bld-items button.on{background:#fff7d1;outline:3px solid #ffd23c;transform:translateY(-3px)}
+#bld-items .sep{flex:0 0 2px;background:#3a4460;border-radius:1px;margin:6px 0}
 #tload{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(20,26,34,.72);color:#fff;font-size:12px;pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.big{font-size:16px;padding:12px 24px;background:rgba(29,79,216,.92)}
@@ -221,21 +234,9 @@ h2.sub{margin-top:16px}
       </div>
       <div id="pop" aria-hidden="true"></div>
       <div id="say" hidden><b id="say-n"></b><span id="say-t"></span></div>
-      <div id="plan" hidden role="dialog" aria-label="間取りを描く">
-        <div id="plan-h"><b>間取りを描く</b><span id="plan-s"></span><button type="button" id="plan-x">とじる</button></div>
-        <canvas id="plan-c"></canvas>
-        <div id="plan-t">
-          <button type="button" data-m="wall" class="on">壁を引く</button><button type="button" data-m="win">窓</button><button type="button" data-m="door">扉</button><button type="button" data-m="furn">家具</button><select id="plan-fk"></select><button type="button" data-m="del">消す</button>
-          <button type="button" id="plan-end">線を終える</button><button type="button" id="plan-undo">元に戻す</button><button type="button" id="plan-clr">全部消す</button>
-        </div>
-        <div id="plan-o">
-          <label>高さ<select id="plan-hh"><option value="2.4">2.4m</option><option value="2.7" selected>2.7m</option><option value="3.5">3.5m</option><option value="5">5.0m</option></select></label>
-          <label>壁<select id="plan-mat"><option value="0">白い塗り壁</option><option value="1">板張り</option><option value="2">黒い板張り</option><option value="3">煉瓦</option><option value="4">打放し</option></select></label>
-          <label>床<select id="plan-fl"><option value="0">板</option><option value="1">タイル</option><option value="2">畳</option><option value="3">コンクリート</option></select></label>
-          <label>階<select id="plan-st"><option value="1">平屋</option><option value="2">2階建て</option></select></label>
-          <label>屋根<select id="plan-rf"><option value="1">陸屋根</option><option value="2">切妻・瓦</option><option value="3">切妻・スレート</option><option value="0">なし</option></select></label>
-          <button type="button" id="plan-go">建てる</button>
-        </div>
+      <div id="bld" hidden>
+        <div id="bld-top"><span id="bld-coin"></span><span id="bld-info"></span><button type="button" id="bld-undo" aria-label="元に戻す">↶</button><button type="button" id="bld-ok">完成</button></div>
+        <div id="bld-tray"><div id="bld-tabs"></div><div id="bld-items"></div></div>
       </div>
       <div id="book" hidden role="dialog" aria-label="建築手帳"><div id="book-h"><b>建築手帳</b><span id="book-s"></span><button type="button" id="book-x">とじる</button></div><div id="book-l"></div></div>
       <div id="quiz" hidden role="dialog" aria-label="クイズ">
