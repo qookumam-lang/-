@@ -512,6 +512,7 @@
     if (leafMats) return;
     const mk = c => new T.MeshStandardMaterial({ map: leafTex(c, c ? 31 : 17), alphaTest: 0.45, side: T.DoubleSide, roughness: 0.9, clippingPlanes: [K.clip] });
     leafMats = { broad: mk(0), conifer: mk(1) };
+    K.leafMats = leafMats;
     const bt = IMG.bark ? asTex(IMG.bark, true) : null;
     if (bt) bt.repeat.set(2, 3);
     barkMat = new T.MeshStandardMaterial({ map: bt, color: bt ? 0xb8ada0 : 0x5a4a3c, roughness: 1, clippingPlanes: [K.clip] });

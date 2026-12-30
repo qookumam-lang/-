@@ -290,6 +290,7 @@
       const rad = (Math.hypot(s.x, s.z) / 2) * 0.8;
       frame(new T.Vector3(c.x, s.y * 0.2 + rad * 0.1, c.z), rad);
     }
+    applyFx();
     applyVis();
     drawLabels();
     dirty = true;
@@ -699,6 +700,116 @@
   /* ══ 街を歩く: 23棟を一つの街に置き、分身の人物を後ろから見ながら歩いて回る ══ */
   const TOWN = { built: false, g: new T.Group(), lots: [], blocks: [], roads: [], npcs: [], found: new Set(), got: new Set(), items: [], pos: [3, 0, 16], live: false, vy: 0, air: false, indoor: false, ph: 0 };
   const TP = { yaw: 0, pitch: 0.2, dist: 6, d: 6 };
+
+  /* ── 街の時刻と季節: 昼・夕・夜で空と光と灯りを替え、季節で木の色と舞うもの（花びら・落ち葉・雪）を替える ── */
+  const FX = { tod: 0, season: 0 };
+  try { const v = JSON.parse(localStorage.getItem('kenchiku-fx') || '{}'); FX.tod = v.tod | 0; FX.season = v.season | 0; } catch (e) { /* 保存なし */ }
+  const TOD = [
+    { n: '昼', bg: null, env: 1, sun: 0xfff1dc, si: 5, dir: null, fill: 0.95, fc: 0xdfe7f0, fog: 0xcfd9e0, ex: 0.62, em: 0, glow: 0 },
+    { n: '夕', bg: [[0, '#2b3566'], [0.36, '#7a5a86'], [0.47, '#f0935a'], [0.5, '#ffc77a'], [0.53, '#8a6a70'], [1, '#3a3440']], env: 0.42, sun: 0xff8d4a, si: 3.4, dir: [-0.82, 0.2, 0.42], fill: 0.55, fc: 0xc9b6d6, fog: 0xd9a488, ex: 0.66, em: 1.1, glow: 0.55 },
+    { n: '夜', bg: [[0, '#050814'], [0.42, '#0e1630'], [0.5, '#1c2744'], [0.54, '#0b0f1a'], [1, '#07090f']], env: 0.07, sun: 0x9fb6ff, si: 0.55, dir: [0.35, 0.8, 0.45], fill: 0.32, fc: 0x6f86c8, fog: 0x0c121f, ex: 0.78, em: 2.2, glow: 1, stars: 1 }
+  ];
+  const SEASON = [
+    { n: '夏', gr: [1, 1, 1], p: 0 },
+    { n: '秋', lc: [[214, 84, 28], [196, 48, 30], [232, 150, 36], [226, 112, 30]], gr: [1.2, 1.02, 0.78], p: 260, pc: 0xd9641f, ps: 0.16, fall: 1.1, sway: 1.6 },
+    { n: '冬', lc: [[236, 240, 246], [222, 228, 238]], cc: [[150, 176, 168], [226, 234, 240], [120, 150, 138]], gr: [2.5, 2.6, 2.9], p: 700, pc: 0xffffff, ps: 0.09, fall: 1.5, sway: 0.7 },
+    { n: '春', lc: [[250, 190, 208], [255, 214, 226], [244, 168, 192]], gr: [1.05, 1.1, 1], p: 320, pc: 0xffc4d6, ps: 0.1, fall: 0.7, sway: 1.8 }
+  ];
+  const skyTex = {};
+  function gradSky(t) {
+    if (skyTex[t.n]) return skyTex[t.n];
+    const cv2 = document.createElement('canvas'); cv2.width = 1024; cv2.height = 512;
+    const x = cv2.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 512);
+    t.bg.forEach(s => g.addColorStop(s[0], s[1]));
+    x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
+    if (t.stars) { const r = K.texTools.rng(7); for (let i = 0; i < 900; i++) { const a = 0.35 + r() * 0.65, s = r() < 0.92 ? 1 : 2; x.fillStyle = `rgba(${230 + r() * 25 | 0},${235 + r() * 20 | 0},255,${a})`; x.fillRect(r() * 1024, Math.pow(r(), 1.4) * 250, s, s); } x.fillStyle = '#f4f1e2'; x.beginPath(); x.arc(660, 92, 9, 0, 7); x.fill(); }
+    const tx = new T.CanvasTexture(cv2); tx.mapping = T.EquirectangularReflectionMapping; tx.colorSpace = T.SRGBColorSpace;
+    return (skyTex[t.n] = tx);
+  }
+  // 葉の絵を、明るさと抜きはそのままに季節の色へ塗り替える（緑の絵に色を掛けても緑が残るため）
+  const leaf0 = {}, leafC = {};
+  function leafTint(mat, key, cols) {
+    if (!leaf0[key]) leaf0[key] = mat.map;
+    if (!cols) { if (mat.map !== leaf0[key]) { mat.map = leaf0[key]; mat.needsUpdate = true; } return; }
+    const id = key + cols.join();
+    if (!leafC[id]) {
+      try {
+        const im = leaf0[key].image, c2 = document.createElement('canvas'); c2.width = im.width; c2.height = im.height;
+        const x = c2.getContext('2d'); x.drawImage(im, 0, 0);
+        const d = x.getImageData(0, 0, c2.width, c2.height), a = d.data, r = K.texTools.rng(5);
+        let m = 0, n = 0; for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 40) { m += a[i] + a[i + 1] + a[i + 2]; n++; }
+        m = m / (n * 3) || 128;
+        const cell = 16, pick = {};
+        for (let i = 0; i < a.length; i += 4) {
+          if (a[i + 3] < 8) continue;
+          const px = (i / 4) % c2.width, py = Math.floor(i / 4 / c2.width), ck = Math.floor(px / cell) + ',' + Math.floor(py / cell);
+          const col = pick[ck] || (pick[ck] = cols[Math.floor(r() * cols.length)]), l = Math.min(1.5, (a[i] + a[i + 1] + a[i + 2]) / 3 / m);
+          a[i] = Math.min(255, col[0] * l); a[i + 1] = Math.min(255, col[1] * l); a[i + 2] = Math.min(255, col[2] * l);
+        }
+        x.putImageData(d, 0, 0);
+        const t = new T.CanvasTexture(c2); t.colorSpace = leaf0[key].colorSpace; t.anisotropy = 4; t.wrapS = leaf0[key].wrapS; t.wrapT = leaf0[key].wrapT;
+        leafC[id] = t;
+      } catch (e) { leafC[id] = leaf0[key]; }
+    }
+    mat.map = leafC[id]; mat.needsUpdate = true;
+  }
+  let bg0 = null;
+  const SUN0 = new T.Vector3();
+  function applyFx() {
+    const town = S.mode === 'town', t = TOD[town ? FX.tod : 0], se = SEASON[town ? FX.season : 0];
+    if (bg0 === null) { bg0 = scene.background; SUN0.copy(SUN); }
+    scene.background = t.bg ? gradSky(t) : bg0;
+    scene.environmentIntensity = t.env;
+    sun.color.set(t.sun); sun.intensity = t.si;
+    if (t.dir) SUN.set(t.dir[0], t.dir[1], t.dir[2]).normalize(); else SUN.copy(SUN0);
+    fill.color.set(t.fc); fill.intensity = town ? t.fill : 0.55;
+    if (scene.fog) scene.fog.color.set(t.fog);
+    R.toneMappingExposure = t.ex;
+    const sh = K.m('shojip'); sh.emissive.set(0xffb060); sh.emissiveIntensity = t.em;
+    if (FX.winA) { FX.winA.emissive.set(0xffc27a); FX.winA.emissiveIntensity = t.em * 0.75; }
+    if (FX.glow) { FX.glow.visible = town && t.glow > 0; FX.glow.material.opacity = t.glow * 0.8; }
+    if (FX.lamp) FX.lamp.intensity = town && FX.tod === 2 ? 14 : 0;
+    if (K.leafMats) { leafTint(K.leafMats.broad, 'b', se.lc); leafTint(K.leafMats.conifer, 'c', se.cc); }
+    Object.keys(gmats).forEach(k => { if (/grass/i.test(k)) gmats[k].color.setRGB(se.gr[0], se.gr[1], se.gr[2]); });
+    if (!FX.gr0) FX.gr0 = groundMat.color.clone();
+    groundMat.color.setRGB(FX.gr0.r * se.gr[0], FX.gr0.g * se.gr[1], FX.gr0.b * se.gr[2]);
+    if (FX.pts) { FX.pts.visible = town && se.p > 0; if (se.p) { FX.pts.geometry.setDrawRange(0, se.p); FX.pts.material.color.set(se.pc); FX.pts.material.size = se.ps; } }
+    $('#tod').textContent = TOD[FX.tod].n; $('#season').textContent = SEASON[FX.season].n;
+    dirty = true;
+  }
+  function buildFx() {                                  // 灯りのにじみ（加算の光の粒）と、舞うものの粒
+    if (FX.pts) return;
+    const dot = (soft) => { const c2 = document.createElement('canvas'); c2.width = c2.height = 64; const x = c2.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(soft ? 0.25 : 0.6, soft ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c2); };
+    const L = K.props.lights, gp = new Float32Array(L.length * 3);
+    L.forEach((l, i) => gp.set([l[0], l[1], l[2]], i * 3));
+    const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.BufferAttribute(gp, 3));
+    FX.glow = new T.Points(gg, new T.PointsMaterial({ map: dot(1), color: 0xffb873, size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
+    FX.glow.frustumCulled = false; FX.glow.userData.keep = 1; TOWN.g.add(FX.glow);
+    const N = 700, pp = new Float32Array(N * 3), r = K.texTools.rng(31);
+    FX.seed = new Float32Array(N);
+    for (let i = 0; i < N; i++) { pp[i * 3] = (r() - 0.5) * 44; pp[i * 3 + 1] = r() * 16; pp[i * 3 + 2] = (r() - 0.5) * 44; FX.seed[i] = r() * 6.283; }
+    const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3));
+    FX.pts = new T.Points(pg, new T.PointsMaterial({ map: dot(0), size: 0.1, sizeAttenuation: true, transparent: true, depthWrite: false, alphaTest: 0.05 }));
+    FX.pts.frustumCulled = false; FX.pts.userData.keep = 1; TOWN.g.add(FX.pts);
+    FX.lamp = new T.PointLight(0xffc890, 0, 16, 1.6); FX.lamp.userData.keep = 1; TOWN.g.add(FX.lamp);
+  }
+  function stepFx(dt, now) {
+    if (FX.lamp && FX.lamp.intensity) FX.lamp.position.set(W.x, W.y + 2.3, W.z);
+    const se = SEASON[FX.season];
+    if (!FX.pts || !se.p) return;
+    const P = FX.pts.geometry.attributes.position, a = P.array, t = now / 1000;
+    FX.pts.position.set(W.x, W.y, W.z);
+    for (let i = 0; i < se.p; i++) {
+      const k = i * 3, s = FX.seed[i];
+      a[k + 1] -= se.fall * (0.7 + (s % 1) * 0.6) * dt;
+      a[k] += Math.sin(t * 0.9 + s) * se.sway * dt * 0.5 + 0.35 * dt; a[k + 2] += Math.cos(t * 0.7 + s * 1.7) * se.sway * dt * 0.5;
+      if (a[k + 1] < 0) a[k + 1] += 16;
+      if (a[k] > 22) a[k] -= 44; else if (a[k] < -22) a[k] += 44;
+      if (a[k + 2] > 22) a[k + 2] -= 44; else if (a[k + 2] < -22) a[k + 2] += 44;
+    }
+    P.needsUpdate = true;
+  }
+  const saveFx = () => { try { localStorage.setItem('kenchiku-fx', JSON.stringify({ tod: FX.tod, season: FX.season })); } catch (e) { /* 保存できない環境 */ } };
   const DIST = [
     { n: '住宅街', ids: ['sumiyoshi', 'tounoie', 'schroder', 'masuzawa', 'skyhouse'], fill: 'house' },
     { n: '文化・官庁街', ids: ['nmwa', 'smt', 'nakagin', 'kanazawa21', 'cathedral', 'yoyogi'], fill: 'city' },
@@ -810,6 +921,7 @@
   function buildTown() {
     if (TOWN.built) return;
     TOWN.built = true;
+    FX.winA = K.m('blackst').clone(); FX.winB = K.m('blackst').clone();
     const tg = TOWN.g, AV = 7, ST = 5.5, r = K.texTools.rng(2024), b = K.box;
     const strip = (w, l, kind, x, z, y) => {          // 道路や敷地の地面
       const geo = new T.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2);
@@ -852,13 +964,13 @@
         q.position.set(cx, 0, cz);
         if (kind === 'city') {
           b(q, w, h, d, 0, 0, 0, ['white', 'grey', 'concS', 'hsred'][Math.floor(r() * 4)]);
-          b(q, w - 1.6, 2.5, 0.08, 0, 0.25, f, 'blackst');
-          for (let y = 3.6; y + 1.7 < h; y += 3.2) { b(q, w - 1.2, 1.5, 0.08, 0, y, f, 'blackst'); [-1, 1].forEach(e => b(q, 0.08, 1.5, d - 1.2, e * (w / 2 + 0.03), y, 0, 'blackst')); }
+          b(q, w - 1.6, 2.5, 0.08, 0, 0.25, f, 'blackst').material = FX.winA;
+          for (let y = 3.6; y + 1.7 < h; y += 3.2) { b(q, w - 1.2, 1.5, 0.08, 0, y, f, 'blackst').material = r() < 0.55 ? FX.winA : FX.winB; [-1, 1].forEach(e => { b(q, 0.08, 1.5, d - 1.2, e * (w / 2 + 0.03), y, 0, 'blackst').material = r() < 0.4 ? FX.winA : FX.winB; }); }
         } else {
           b(q, w, h, d, 0, 0, 0, r() < 0.5 ? 'tsuchikabe' : 'boards');
           K.roof(q, w + 0.9, d + 0.9, 1.5 + r(), 0, h, 0, 'kawara', { roof: 0 });
-          b(q, 0.9, 2, 0.06, -w * 0.2, 0.1, f, 'woodd'); b(q, 1.6, 1.1, 0.06, w * 0.2, 1.0, f, 'blackst');
-          if (h > 4.5) b(q, w * 0.6, 1.1, 0.06, 0, 3.6, f, 'blackst');
+          b(q, 0.9, 2, 0.06, -w * 0.2, 0.1, f, 'woodd'); b(q, 1.6, 1.1, 0.06, w * 0.2, 1.0, f, 'blackst').material = r() < 0.7 ? FX.winA : FX.winB;
+          if (h > 4.5) b(q, w * 0.6, 1.1, 0.06, 0, 3.6, f, 'blackst').material = r() < 0.5 ? FX.winA : FX.winB;
         }
         tg.add(q);
         TOWN.blocks.push([cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2]);
@@ -972,6 +1084,7 @@
         }
       });
     }
+    buildFx();
     K.bake(tg);
     tg.updateMatrixWorld(true);
     const keep = tg.children.filter(o => o.userData.keep);
@@ -1143,6 +1256,8 @@
   $('#jump').addEventListener('click', jump);
   $('#who').addEventListener('click', () => setHero(HERO.kind === 'girl' ? 'boy' : 'girl'));
   $('#run').addEventListener('click', e => { TOWN.run = !TOWN.run; e.currentTarget.setAttribute('aria-pressed', !!TOWN.run); });
+  $('#tod').addEventListener('click', () => { FX.tod = (FX.tod + 1) % 3; applyFx(); saveFx(); toast(['昼', '夕暮れ', '夜'][FX.tod]); });
+  $('#season').addEventListener('click', () => { FX.season = (FX.season + 1) % 4; applyFx(); saveFx(); toast(['夏', '秋 — 紅葉', '冬 — 雪', '春 — 桜'][FX.season]); });
   $('#list').addEventListener('click', () => document.body.classList.toggle('sheet'));
   $('#sheetx').addEventListener('click', () => document.body.classList.remove('sheet'));
   $('#mini').addEventListener('click', e => e.currentTarget.classList.toggle('big'));
@@ -1153,7 +1268,7 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (S.mode === 'town') {
-      stepTown(dt); dirty = true;
+      stepTown(dt); stepFx(dt, now); dirty = true;
       // 重い端末では、こま落ちが続いたら描く細かさ（解像度）だけを段階的に下げる
       fpsN++; fpsT += Math.min(250, now - fpsL); fpsL = now;
       if (fpsT > 2500) { const ms = fpsT / fpsN, pr = R.getPixelRatio(); fpsN = fpsT = 0; if (ms > 40 && pr > 0.8 && !TOWN.pend) { R.setPixelRatio(Math.max(0.75, pr - 0.25)); if (ms > 60 && sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } } }
