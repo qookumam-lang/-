@@ -813,13 +813,73 @@
 
   /* ── わくわくの仕掛け: 効果音（コードで合成）、次の目的地の矢印と光の柱、発見した建物の試験クイズ、走る車 ── */
   let AC = null;
-  function sfx(kind) {
+  function sfx(kind, mul, vol) {
     try {
       if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
       if (AC.state === 'suspended') AC.resume();
-      const N = { pick: [[880, 0, 0.09], [1320, 0.07, 0.12]], star: [[660, 0, 0.1], [880, 0.09, 0.1], [1320, 0.18, 0.22]], find: [[523, 0, 0.14], [659, 0.12, 0.14], [784, 0.24, 0.14], [1047, 0.36, 0.4]], ok: [[784, 0, 0.1], [1175, 0.1, 0.3]], ng: [[220, 0, 0.18], [175, 0.16, 0.3]], jump: [[300, 0, 0.12]] }[kind] || [];
-      N.forEach(n => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + n[1]; o.type = kind === 'ng' ? 'sawtooth' : 'triangle'; o.frequency.setValueAtTime(n[0], t); if (kind === 'jump') o.frequency.exponentialRampToValueAtTime(620, t + n[2]); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + n[2]); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + n[2] + 0.03); });
+      const N = { pick: [[880, 0, 0.09], [1320, 0.07, 0.12]], star: [[660, 0, 0.1], [880, 0.09, 0.1], [1320, 0.18, 0.22]], find: [[523, 0, 0.14], [659, 0.12, 0.14], [784, 0.24, 0.14], [1047, 0.36, 0.4]], ok: [[784, 0, 0.1], [1175, 0.1, 0.3]], ng: [[220, 0, 0.18], [175, 0.16, 0.3]], jump: [[300, 0, 0.12]],
+        step: [[95, 0, 0.045]], land: [[70, 0, 0.12]], talk: [[520, 0, 0.05], [660, 0.06, 0.06]], door: [[180, 0, 0.07], [120, 0.07, 0.1]], lv: [[523, 0, 0.1], [659, 0.1, 0.1], [784, 0.2, 0.1], [1047, 0.3, 0.12], [784, 0.42, 0.08], [1047, 0.5, 0.5]] }[kind] || [];
+      const V = vol || (kind === 'step' ? 0.05 : kind === 'land' ? 0.12 : 0.16);
+      N.forEach(n => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + n[1]; o.type = kind === 'ng' ? 'sawtooth' : kind === 'step' || kind === 'land' ? 'sine' : 'triangle'; o.frequency.setValueAtTime(n[0] * (mul || 1), t); if (kind === 'jump') o.frequency.exponentialRampToValueAtTime(620 * (mul || 1), t + n[2]); if (kind === 'land') o.frequency.exponentialRampToValueAtTime(40, t + n[2]); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(V, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + n[2]); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + n[2] + 0.03); });
     } catch (e) { /* 音が出せない環境 */ }
+  }
+  /* 成長: 何をしても経験値が入り、段位が上がる。数字が跳ねて出る */
+  const RANK = ['見学者', '建築学生', '製図係', '現場見習い', '二級建築士', '設計担当', '主任設計者', '一級建築士', '巨匠'];
+  const lvOf = e => Math.min(RANK.length, Math.floor(Math.sqrt(e / 40)) + 1);
+  function pop(t, cls) { const e = document.createElement('span'); e.textContent = t; if (cls) e.className = cls; e.style.marginLeft = ((Math.random() - 0.5) * 60) + 'px'; $('#pop').appendChild(e); setTimeout(() => e.remove(), cls ? 2300 : 1050); }
+  function lvHud() { const e = TOWN.exp || 0, l = lvOf(e), a = 40 * (l - 1) * (l - 1), b2 = 40 * l * l; $('#t-lv b').textContent = `Lv${l} ${RANK[l - 1]}`; $('#t-lv s').style.width = (l >= RANK.length ? 100 : Math.round(100 * (e - a) / (b2 - a))) + '%'; }
+  function gain(n, tag) {
+    const l0 = lvOf(TOWN.exp || 0); TOWN.exp = (TOWN.exp || 0) + n; pop('+' + n + (tag ? ' ' + tag : ''));
+    const l1 = lvOf(TOWN.exp);
+    if (l1 > l0) setTimeout(() => { sfx('lv'); pop(`レベルアップ！ Lv${l1} ${RANK[l1 - 1]}`, 'lv'); }, 500);
+    lvHud(); saveTown();
+  }
+  /* 話す・乗る: いちばん近い相手に合わせて、緑のボタンの中身が変わる */
+  function actTarget() {
+    if (TOWN.drive) return { k: 'out', t: '車を降りる' };
+    let best = null, bd = 3.6;
+    (TOWN.rides || []).forEach(c => { const d = Math.hypot(c.x - W.x, c.z - W.z); if (d < bd) { bd = d; best = { k: 'car', c, t: '車に乗る' }; } });
+    if (best) return best;
+    bd = 3.2; TOWN.npcs.forEach(n => { const d = Math.hypot(n.f.position.x - W.x, n.f.position.z - W.z); if (d < bd) { bd = d; best = { k: 'npc', n, t: '話しかける' }; } });
+    return best;
+  }
+  function say(name, text) { $('#say-n').textContent = name; $('#say-t').textContent = text; $('#say').hidden = false; clearTimeout(TOWN.sayT); TOWN.sayT = setTimeout(() => { $('#say').hidden = true; }, 6500); }
+  function engine(on) {
+    try {
+      if (on) { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sawtooth'; o.frequency.value = 45; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = 0.035; o.connect(f); f.connect(g); g.connect(AC.destination); o.start(); TOWN.eng = { o, g }; }
+      else if (TOWN.eng) { TOWN.eng.o.stop(); TOWN.eng = null; }
+    } catch (e) { TOWN.eng = null; }
+  }
+  function act() {
+    const a = actTarget();
+    if (!a) return;
+    if (a.k === 'car') { TOWN.drive = a.c; a.c.v = 0; sfx('door'); engine(true); toast('丸を前に倒すと走る・左右で曲がる。道路の上を走れます'); }
+    else if (a.k === 'out') {
+      const c = TOWN.drive, sn = Math.sin(c.h), cs = Math.cos(c.h); TOWN.drive = null; engine(false); sfx('door');
+      const hitB = (x, z) => TOWN.blocks.some(B => x > B[0] - 0.3 && x < B[1] + 0.3 && z > B[2] - 0.3 && z < B[3] + 0.3);
+      const side = [1.7, -1.7].find(e => !hitB(c.x + cs * e, c.z - sn * e)) || 1.7; W.x = c.x + cs * side; W.z = c.z - sn * side;
+    } else {
+      const n = a.n, f = n.f.position; n.wait = 5; n.f.rotation.y = Math.atan2(W.x - f.x, W.z - f.z); sfx('talk');
+      const un = TOWN.lots.filter(L => !TOWN.found.has(L.id)), dir = L => { const dx = L.front[0] - W.x, dz = L.front[1] - W.z; return Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? '北' : '南') : dx > 0 ? '東' : '西'; };
+      const fd = TOWN.lots.filter(L => TOWN.found.has(L.id)), rnd = a2 => a2[Math.floor(Math.random() * a2.length)];
+      let t;
+      if (un.length && Math.random() < 0.6) { const L = rnd(un), d = K.byId[L.id]; t = `${dir(L)}の方へ${Math.round(Math.hypot(L.front[0] - W.x, L.front[1] - W.z) / 10) * 10}mほど行くと「${d.name}」がありますよ。${d.arch}の設計です。`; }
+      else if (fd.length) { const d = K.byId[rnd(fd).id]; t = `「${d.name}」はもう見ました？ ${(d.points && rnd(d.points)) || d.arch + 'の設計です。'}`; }
+      else t = '光の柱が立っている所に、試験に出る建物がありますよ。';
+      say('通りの人', t);
+      if (!n.told || Date.now() - n.told > 60000) { n.told = Date.now(); gain(8, '聞き込み'); }
+    }
+    actHud();
+  }
+  function actHud() { const a = S.mode === 'town' ? actTarget() : null, e = $('#act'); e.hidden = !a; if (a) e.textContent = a.t; }
+  function book() {
+    const box = $('#book-l'); box.innerHTML = '';
+    TOWN.lots.forEach(L => { const d = K.byId[L.id], f = TOWN.found.has(L.id), all = TOWN.items.filter(q => q.kind && q.lot === L), bt = document.createElement('button'); bt.type = 'button';
+      if (f) { bt.innerHTML = `<b></b><span></span><u>${TOWN.stars.has(L.id) ? '★' : '☆'} 見どころ ${all.filter(q => q.done).length}/${all.length}</u>`; bt.firstChild.textContent = d.name; bt.children[1].textContent = `${d.arch}・${d.year}`; bt.addEventListener('click', () => { $('#book').hidden = true; travel(L.id); }); }
+      else { bt.className = 'no'; bt.innerHTML = '<b>？？？</b><span>まだ見つけていない</span>'; }
+      box.appendChild(bt); });
+    $('#book-s').textContent = `発見 ${TOWN.found.size}/${TOWN.lots.length}　★ ${TOWN.stars.size}　見つけた建物は押すと行けます`;
+    $('#book').hidden = false;
   }
   function quiz(id) {
     const d = K.byId[id], pool = K.list.filter(x => x.id !== id), rr = () => Math.random();
@@ -839,10 +899,12 @@
       if (box.dataset.done) return; box.dataset.done = 1;
       const ok = o === kq[1];
       [...box.children].forEach(c => { if (c.textContent === kq[1]) c.className = 'ok'; else if (c === bt) c.className = 'ng'; });
-      if (ok) { TOWN.stars.add(id); saveTown(); sfx('ok'); $('#q-r').textContent = '正解！ ★を手に入れた。' + ((d.points && d.points[0]) || ''); } else { sfx('ng'); $('#q-r').textContent = '正しくは「' + kq[1] + '」。近くに来ればまた挑戦できます。'; }
+      $('#q-t').className = '';
+      if (ok) { const first = !TOWN.stars.has(id), sec = (performance.now() - TOWN.qt0) / 1000, fast = Math.max(0, Math.round(20 - sec * 2.5)); TOWN.qs = (TOWN.qs || 0) + 1; TOWN.stars.add(id); sfx('ok', 1 + Math.min(TOWN.qs, 6) * 0.05); gain((first ? 40 : 10) + fast + 5 * Math.min(TOWN.qs - 1, 5), TOWN.qs > 1 ? TOWN.qs + '連続正解' : fast > 10 ? '早押し' : ''); $('#q-r').textContent = (first ? '正解！ ★を手に入れた。' : '正解！ ') + ((d.points && d.points[0]) || ''); } else { TOWN.qs = 0; sfx('ng'); $('#q-r').textContent = '正しくは「' + kq[1] + '」。近くに来ればまた挑戦できます。'; }
       townHud();
     }); box.appendChild(bt); });
     delete box.dataset.done;
+    TOWN.qt0 = performance.now(); const qt = $('#q-t'); qt.className = ''; void qt.offsetWidth; qt.className = 'go';
     $('#quiz').hidden = false;
   }
   function nextTarget() {
@@ -856,6 +918,14 @@
   function buildGame() {                                 // まだ見つけていない建物に立つ光の柱と、大通りを走る車
     const bm = new T.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.2, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false });
     TOWN.lots.forEach(L => { const me = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 150, 12, 1, true), bm); me.position.set(L.front[0], 75, L.front[1] + (L.q.n ? -6 : 6)); me.userData.keep = 1; me.visible = !TOWN.found.has(L.id); L.beam = me; TOWN.g.add(me); });
+    const AV = 7, ST = 5.5, b = K.box;
+    TOWN.rides = [];
+    [[-1.75, 24, Math.PI]].concat(DIST.map(D => [AV + 3, D.z + ST - 3.2, Math.PI / 2])).forEach(sp => {
+      const g = new T.Group(), q = new T.Group(); K.props.car(q, 0, 0, 0, { col: 'yellow' }); b(q, 0.5, 0.18, 0.3, 0, 1.46, -0.2, 'shojip'); K.bake(q); q.updateMatrixWorld(true);
+      batch(q, new T.Box3(new T.Vector3(-9, -9, -9), new T.Vector3(9, 9, 9)), false); g.add(q); g.userData.keep = 1; g.position.set(sp[0], 0, sp[1]); g.rotation.y = sp[2]; TOWN.g.add(g);
+      TOWN.rides.push({ g, x: sp[0], z: sp[1], h: sp[2], v: 0 });
+    });
+    lvHud();
     TOWN.cars = [];
     const CC = ['white', 'red', 'blue', 'grey', 'black', 'ochre'], B = TOWN.roads[TOWN.roads.length - 1];
     for (let i = 0; i < 6; i++) {
@@ -875,7 +945,7 @@
       if (c.z > c.z1) c.z = c.z0; else if (c.z < c.z0) c.z = c.z1;
       c.g.position.set(c.x, 0, c.z); c.g.visible = Math.abs(c.z - W.z) < 240;
     });
-    if ((TOWN.nt = (TOWN.nt || 0) + dt) > 0.25) { TOWN.nt = 0; nextTarget(); if (TOWN.cells) TOWN.cells.forEach(c => { c.visible = Math.hypot(c.userData.cc[0] - W.x, c.userData.cc[1] - W.z) < 340; }); }
+    if ((TOWN.nt = (TOWN.nt || 0) + dt) > 0.25) { TOWN.nt = 0; nextTarget(); actHud(); if (TOWN.cells) TOWN.cells.forEach(c => { c.visible = Math.hypot(c.userData.cc[0] - W.x, c.userData.cc[1] - W.z) < 340; }); }
   }
   const DIST = [
     { n: '住宅街', ids: ['sumiyoshi', 'tounoie', 'schroder', 'masuzawa', 'skyhouse'], fill: 'house' },
@@ -884,8 +954,8 @@
     { n: '古典の丘公園', ids: ['parthenon', 'pantheon', 'hagia'], fill: 'tree' },
     { n: '郊外の森', ids: ['farnsworth', 'savoye', 'karuizawa', 'fallingwater'], fill: 'forest', wide: 1 }
   ];
-  try { const sv = JSON.parse(localStorage.getItem('kenchiku-town') || '{}'); (sv.found || []).forEach(i => TOWN.found.add(i)); (sv.got || []).forEach(i => TOWN.got.add(i)); (sv.stars || []).forEach(i => TOWN.stars.add(i)); } catch (e) { /* 保存が使えない環境では毎回はじめから */ }
-  const saveTown = () => { try { localStorage.setItem('kenchiku-town', JSON.stringify({ found: [...TOWN.found], got: [...TOWN.got], stars: [...TOWN.stars] })); } catch (e) { /* 同上 */ } };
+  try { const sv = JSON.parse(localStorage.getItem('kenchiku-town') || '{}'); (sv.found || []).forEach(i => TOWN.found.add(i)); (sv.got || []).forEach(i => TOWN.got.add(i)); (sv.stars || []).forEach(i => TOWN.stars.add(i)); TOWN.exp = sv.exp || 0; } catch (e) { /* 保存が使えない環境では毎回はじめから */ }
+  const saveTown = () => { try { localStorage.setItem('kenchiku-town', JSON.stringify({ found: [...TOWN.found], got: [...TOWN.got], stars: [...TOWN.stars], exp: TOWN.exp || 0 })); } catch (e) { /* 同上 */ } };
 
   // 人物（ヘルメットをかぶった見学者）。腕と脚は付け根で振れる
   function figure(c) {
@@ -1302,7 +1372,7 @@
     L.g = null; L.cols = null;
   }
   const lotAt = (x, z) => TOWN.lots.find(L => { const dx = x - L.px, dz = z - L.pz, lx = L.cs * dx - L.sn * dz, lz = L.sn * dx + L.cs * dz; return lx > L.box.min.x && lx < L.box.max.x && lz > L.box.min.z && lz < L.box.max.z; });
-  function jump() { if (!TOWN.air) { TOWN.air = true; TOWN.vy = 4.7; sfx('jump'); } }
+  function jump() { if (TOWN.drive) return; if (!TOWN.air) { TOWN.air = true; TOWN.vy = TOWN.run ? 5.6 : 4.7; TOWN.j2 = 1; sfx('jump'); } else if (TOWN.j2) { TOWN.j2 = 0; TOWN.vy = 4.6; sfx('jump', 1.4); } }
   function travel(id) {
     document.body.classList.remove('sheet');
     const L = TOWN.lots.find(l => l.id === id);
@@ -1317,11 +1387,23 @@
     if (keys.KeyS || keys.ArrowDown) mz += 1;
     if (keys.KeyA) mx -= 1;
     if (keys.KeyD) mx += 1;
-    if (Math.abs(joy.x) > 0.25) TP.yaw -= joy.x * 1.5 * dt;          // 丸を横に倒すと向きも変わる（親指1本で歩ける）
+    if (Math.abs(joy.x) > 0.25 && !TOWN.drive) TP.yaw -= joy.x * 1.5 * dt;          // 丸を横に倒すと向きも変わる（親指1本で歩ける）
     if (keys.ArrowLeft) TP.yaw += 1.8 * dt;
     if (keys.ArrowRight) TP.yaw -= 1.8 * dt;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
+    const car = TOWN.drive;
+    if (car) {                                              // 車: 道路の上だけ走れる。ぶつかると跳ね返る
+      car.v = Math.max(-5, Math.min(17, (car.v + -mz * 10 * dt) * Math.pow(0.5, dt)));
+      car.h -= mx * 1.7 * dt * Math.max(-1, Math.min(1, car.v / 5));
+      const nx = car.x + Math.sin(car.h) * car.v * dt, nz = car.z + Math.cos(car.h) * car.v * dt;
+      if (TOWN.roads.some(R => nx > R[0] + 1 && nx < R[1] - 1 && nz > R[2] + 1 && nz < R[3] - 1) && !TOWN.blocks.some(B => nx > B[0] - 0.7 && nx < B[1] + 0.7 && nz > B[2] - 0.7 && nz < B[3] + 0.7)) { car.x = nx; car.z = nz; }
+      else { if (Math.abs(car.v) > 3) sfx('land'); car.v *= -0.3; }
+      car.g.position.set(car.x, 0, car.z); car.g.rotation.y = car.h; W.x = car.x; W.z = car.z;
+      let da = car.h + Math.PI - TP.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); TP.yaw += da * Math.min(1, dt * 2.5);
+      if (TOWN.eng) TOWN.eng.o.frequency.value = 45 + Math.abs(car.v) * 7;
+      mx = mz = 0;
+    } else { TOWN.sx = (TOWN.sx || 0) + (mx - (TOWN.sx || 0)) * Math.min(1, dt * 9); TOWN.sz = (TOWN.sz || 0) + (mz - (TOWN.sz || 0)) * Math.min(1, dt * 9); mx = TOWN.sx; mz = TOWN.sz; }
     const run = keys.ShiftLeft || keys.ShiftRight || TOWN.run, sp = TOWN.indoor ? (run ? 2.6 : 1.5) : run ? 6.5 : 2.4;
     const sn = Math.sin(TP.yaw), cs = Math.cos(TP.yaw), dx = (sn * mz + cs * mx) * sp * dt, dz = (cs * mz - sn * mx) * sp * dt;
     const L = lotAt(W.x, W.z);
@@ -1346,13 +1428,13 @@
       if (!hit(W.x + dx, W.z)) W.x = Math.max(B[0], Math.min(B[1], W.x + dx));
       if (!hit(W.x, W.z + dz)) W.z = Math.max(B[2], Math.min(B[3], W.z + dz));
     }
-    if (TOWN.air) { TOWN.vy -= 14 * dt; W.y += TOWN.vy * dt; if (W.y <= gy && TOWN.vy < 0) { W.y = gy; TOWN.air = false; } }
+    if (TOWN.air) { TOWN.vy -= 14 * dt; W.y += TOWN.vy * dt; if (W.y <= gy && TOWN.vy < 0) { W.y = gy; TOWN.air = false; sfx('land'); } }
     else W.y = gy > W.y ? Math.min(gy, W.y + 2.8 * dt) : Math.max(gy, W.y - 7 * dt);
     // 人物の向きと歩く動き
     hero.position.set(W.x, W.y, W.z);
-    if (len > 0.05) { const a = Math.atan2(dx, dz); let d = a - hero.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); hero.rotation.y += d * Math.min(1, dt * 12); TOWN.ph += dt * (2.2 + sp * 1.15); }
+    if (len > 0.05) { const a = Math.atan2(dx, dz); let d = a - hero.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); hero.rotation.y += d * Math.min(1, dt * 12); const p0 = Math.floor(TOWN.ph / Math.PI); TOWN.ph += dt * (2.2 + sp * 1.15); if (!TOWN.air && !car && Math.floor(TOWN.ph / Math.PI) !== p0) sfx('step', 0.9 + Math.random() * 0.3); }
     heroAnim(dt, len > 0.05, run && !TOWN.indoor, sp);
-    TOWN.npcs.forEach(n => { n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = Math.abs(p - (n.ns ? W.z : W.x)) < 90 && Math.abs(n.c - (n.ns ? W.x : W.z)) < 90; n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
+    TOWN.npcs.forEach(n => { if (n.wait > 0) { n.wait -= dt; return; } n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = Math.abs(p - (n.ns ? W.z : W.x)) < 90 && Math.abs(n.c - (n.ns ? W.x : W.z)) < 90; n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
     let want = null, wd = 1e9;
@@ -1377,15 +1459,16 @@
       if (near) {
         const d = K.byId[near.id];
         S.bid = near.id; S.theme = d.theme;
-        if (!TOWN.found.has(near.id)) { TOWN.found.add(near.id); saveTown(); toast(TOWN.found.size === TOWN.lots.length ? '全23棟を発見！ 街を歩き尽くした' : `発見！ ${d.name}（${d.arch}・${d.year}）`, 1); sfx('find'); if (near.beam) near.beam.visible = false; }
+        if (!TOWN.found.has(near.id)) { TOWN.found.add(near.id); saveTown(); toast(TOWN.found.size === TOWN.lots.length ? '全23棟を発見！ 街を歩き尽くした' : `発見！ ${d.name}（${d.arch}・${d.year}）`, 1); sfx('find'); gain(50, '発見'); if (near.beam) near.beam.visible = false; }
         syncUI();
       }
       townHud();
     }
     // 印を集める
     for (const it of TOWN.items) {
-      if (it.done || Math.abs(it.x - W.x) > 1.1 || Math.abs(it.z - W.z) > 1.1 || Math.abs(it.y - W.y - 1) > 1.3) continue;
-      it.done = 1; TOWN.got.add(it.key); saveTown(); sfx(it.kind ? 'star' : 'pick');
+      if (it.done || Math.abs(it.x - W.x) > 1.5 || Math.abs(it.z - W.z) > 1.5 || Math.abs(it.y - W.y - 1) > 1.3) continue;
+      it.done = 1; TOWN.got.add(it.key);
+      if (it.kind) { sfx('star'); gain(20, '見どころ'); } else { const nw = performance.now(); TOWN.combo = nw - (TOWN.comboT || 0) < 3500 ? TOWN.combo + 1 : 1; TOWN.comboT = nw; sfx('pick', 1 + Math.min(TOWN.combo - 1, 12) * 0.06); gain(4 + Math.min(TOWN.combo, 10), TOWN.combo > 1 ? '×' + TOWN.combo : ''); }
       const m = new T.Matrix4().makeScale(0, 0, 0); it.im.setMatrixAt(it.i, m); it.im.instanceMatrix.needsUpdate = true;
       if (it.kind) { const all = TOWN.items.filter(q => q.lot === it.lot), n = all.filter(q => q.done).length; toast(n === all.length ? `制覇！ ${K.byId[it.lot.id].name} の見どころを全部回った` : `「${it.name}」 ${n}/${all.length}`, n === all.length); }
       townHud();
@@ -1394,12 +1477,12 @@
   }
   function townCam() {
     const L = TOWN.act, hy = W.y + 1.5, cp = Math.cos(TP.pitch), ex = Math.sin(TP.yaw) * cp, ey = Math.sin(TP.pitch), ez = Math.cos(TP.yaw) * cp;
-    let want = TOWN.indoor ? (cols ? Math.min(TP.dist, 2.8) : 0) : TP.dist;
+    let want = TOWN.drive ? Math.max(TP.dist, 9) : TOWN.indoor ? (cols ? Math.min(TP.dist, 2.8) : 0) : TP.dist;
     if (L && L.g && cols) { const h = probe(TOWN.lx, hy, TOWN.lz, L.cs * ex - L.sn * ez, ey, L.sn * ex + L.cs * ez, want + 0.3); if (h) want = Math.max(0, h.distance - 0.3); }
     TP.d += (want - TP.d) * (want < TP.d ? 1 : 0.12);
     const fp = TP.d < 0.9;                          // 壁が近い室内では、自分の目線に切り替わる
-    hero.visible = !fp;
-    cam.fov = fp ? 72 : 58;
+    hero.visible = !fp && !TOWN.drive;
+    cam.fov = fp ? 72 : 58 + (TOWN.drive ? Math.min(14, Math.abs(TOWN.drive.v)) : HERO.run * 7);
     if (fp) cam.position.set(W.x, hy + 0.02, W.z); else cam.position.set(W.x + ex * TP.d, Math.max(W.y + 0.3, hy + ey * TP.d), W.z + ez * TP.d);
     cam.rotation.set(-TP.pitch, TP.yaw, 0);
     cam.near = fp ? 0.05 : 0.15; cam.far = 700;
@@ -1432,6 +1515,10 @@
   $('#jump').addEventListener('click', jump);
   $('#who').addEventListener('click', () => setHero(HERO.kind === 'girl' ? 'boy' : 'girl'));
   $('#run').addEventListener('click', e => { TOWN.run = !TOWN.run; e.currentTarget.setAttribute('aria-pressed', !!TOWN.run); });
+  $('#act').addEventListener('click', act);
+  $('#bookb').addEventListener('click', book);
+  $('#book-x').addEventListener('click', () => { $('#book').hidden = true; });
+  addEventListener('keydown', e => { if (S.mode === 'town' && e.code === 'KeyE') act(); });
   $('#q-x').addEventListener('click', () => { $('#quiz').hidden = true; });
   $('#tquiz').addEventListener('click', () => { if (TOWN.near) quiz(TOWN.near.id); });
   $('#tod').addEventListener('click', () => { FX.tod = (FX.tod + 1) % 3; applyFx(); saveFx(); toast(['昼', '夕暮れ', '夜'][FX.tod]); });
@@ -1483,7 +1570,7 @@
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
   window.__meshCount = () => { let n = 0; world.traverse(o => { if (o.isMesh && o.visible) n++; }); return n; };
-  window.__app = { R, TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  window.__app = { R, TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, act, book, jump, gain, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
   const T0 = performance.now(), tm = window.__tm = {};
   const boot = saved => Promise.all([K.preload('assets/').then(() => { tm.img = performance.now() - T0; }), K.loadModels('assets/').then(() => { tm.plants = performance.now() - T0; }), loadSky('assets/').then(() => { tm.sky = performance.now() - T0; })]).then(() => { start(saved); tm.start = performance.now() - T0; });
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
