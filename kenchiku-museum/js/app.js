@@ -860,13 +860,14 @@
       const side = [1.7, -1.7].find(e => !hitB(c.x + cs * e, c.z - sn * e)) || 1.7; W.x = c.x + cs * side; W.z = c.z - sn * side;
     } else {
       const n = a.n, f = n.f.position; n.wait = 5; n.f.rotation.y = Math.atan2(W.x - f.x, W.z - f.z); sfx('talk');
+      if (n.line) { say(n.name, n.line); actHud(); return; }
       const un = TOWN.lots.filter(L => !TOWN.found.has(L.id)), dir = L => { const dx = L.front[0] - W.x, dz = L.front[1] - W.z; return Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? '北' : '南') : dx > 0 ? '東' : '西'; };
       const fd = TOWN.lots.filter(L => TOWN.found.has(L.id)), rnd = a2 => a2[Math.floor(Math.random() * a2.length)];
       let t;
       if (un.length && Math.random() < 0.6) { const L = rnd(un), d = K.byId[L.id]; t = `${dir(L)}の方へ${Math.round(Math.hypot(L.front[0] - W.x, L.front[1] - W.z) / 10) * 10}mほど行くと「${d.name}」がありますよ。${d.arch}の設計です。`; }
       else if (fd.length) { const d = K.byId[rnd(fd).id]; t = `「${d.name}」はもう見ました？ ${(d.points && rnd(d.points)) || d.arch + 'の設計です。'}`; }
       else t = '光の柱が立っている所に、試験に出る建物がありますよ。';
-      say('通りの人', t);
+      say(n.name || '通りの人', t);
       if (!n.told || Date.now() - n.told > 60000) { n.told = Date.now(); gain(8, '聞き込み'); }
     }
     actHud();
@@ -921,7 +922,7 @@
     const AV = 7, ST = 5.5, b = K.box;
     TOWN.rides = [];
     [[-1.75, 24, Math.PI]].concat(DIST.map(D => [AV + 3, D.z + ST - 3.2, Math.PI / 2])).forEach(sp => {
-      const g = new T.Group(), q = new T.Group(); K.props.car(q, 0, 0, 0, { col: 'yellow' }); b(q, 0.5, 0.18, 0.3, 0, 1.46, -0.2, 'shojip'); K.bake(q); q.updateMatrixWorld(true);
+      const g = new T.Group(), q = new T.Group(); K.props.car(q, 0, 0, 0, { col: 'yellow', type: 'sedan' }); b(q, 0.42, 0.16, 0.24, 0, 1.46, -0.45, 'shojip'); K.bake(q); q.updateMatrixWorld(true);
       batch(q, new T.Box3(new T.Vector3(-9, -9, -9), new T.Vector3(9, 9, 9)), false); g.add(q); g.userData.keep = 1; g.position.set(sp[0], 0, sp[1]); g.rotation.y = sp[2]; TOWN.g.add(g);
       TOWN.rides.push({ g, x: sp[0], z: sp[1], h: sp[2], v: 0 });
     });
@@ -929,7 +930,7 @@
     TOWN.cars = [];
     const CC = ['white', 'red', 'blue', 'grey', 'black', 'ochre'], B = TOWN.roads[TOWN.roads.length - 1];
     for (let i = 0; i < 6; i++) {
-      const g = new T.Group(), q = new T.Group(); K.props.car(q, 0, 0, 0, { col: CC[i] }); K.bake(q); q.updateMatrixWorld(true);
+      const g = new T.Group(), q = new T.Group(); K.props.car(q, 0, 0, 0, { col: CC[i], type: ['sedan', 'kei', 'van'][i % 3] }); K.bake(q); q.updateMatrixWorld(true);
       batch(q, new T.Box3(new T.Vector3(-9, -9, -9), new T.Vector3(9, 9, 9)), false); g.add(q); g.userData.keep = 1;
       const dir = i % 2 ? 1 : -1; g.rotation.y = dir > 0 ? 0 : Math.PI;
       TOWN.cars.push({ g, dir, x: dir > 0 ? -1.75 : 1.75, z: B[2] + (B[3] - B[2]) * ((i * 0.37) % 1), sp: 7 + (i % 3) * 1.5, z0: B[2] + 4, z1: B[3] - 4 });
@@ -1030,7 +1031,8 @@
       const c = CROWD[i % CROWD.length];
       if (i >= CROWD.length && CROWD.length < (TOUCH ? 4 : 6)) return;
       n.P = mkPerson(c.used++ ? cloneSkinned(c.scene) : c.scene, c.g, 1);
-      n.P.play(i % 3 ? 'walk' : 'stroll');
+      const pp = n.f.position.clone(), pr = n.f.rotation.y;
+      n.P.play(n.st ? 'idle' : i % 3 ? 'walk' : 'stroll'); n.P.g.position.copy(pp); n.P.g.rotation.y = pr;
       n.sp = n.P.cur === 'walk' ? 1.15 : 0.85;
       n.f.parent.add(n.P.g); n.f.parent.remove(n.f); n.f = n.P.g;
     });
@@ -1176,34 +1178,92 @@
         tg.add(q);
       };
       // 入れる店（コンビニ）: 硝子の正面、棚3列、奥の冷蔵棚、レジ台。壁と棚に当たり判定、入口は開けてある
+      const cv = (w, h, draw, lit) => { const cn = document.createElement('canvas'); cn.width = w; cn.height = h; draw(cn.getContext('2d'), w, h); const t = new T.CanvasTexture(cn); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; const m = new T.MeshStandardMaterial({ map: t, roughness: 0.55 }); if (lit) { m.emissive = new T.Color(0xffffff); m.emissiveMap = t; m.emissiveIntensity = lit; } return m; };
+      const HUE = ['#d8232a', '#f2b90f', '#1c6fd1', '#2a9d4b', '#f47b20', '#7b3fa0', '#e84a8a', '#22b8c4', '#8a5a2b', '#f5f1e6', '#16181c', '#c8102e', '#f7d9a0', '#9bd0e8'];
+      const goods = (seed, kind) => cv(512, 256, (x, w, h) => {              // 商品がぎっしり並んだ棚の面（値札の帯つき）
+        const q = K.texTools.rng(seed), rows = kind === 'cig' ? 8 : kind === 'mag' ? 3 : 5, rh = h / rows;
+        x.fillStyle = kind === 'drink' ? '#eef4f7' : '#dcd9cf'; x.fillRect(0, 0, w, h);
+        for (let row = 0; row < rows; row++) {
+          const y1 = (row + 1) * rh - (kind === 'cig' ? 3 : 8);
+          x.fillStyle = kind === 'drink' ? '#cfdde4' : '#a9a69c'; x.fillRect(0, row * rh, w, rh * 0.3);
+          for (let px = 2; px < w - 6;) {
+            const pw = kind === 'drink' ? 9 + q() * 4 : kind === 'cig' ? 11 : kind === 'mag' ? 30 + q() * 8 : 10 + q() * 24, ph = rh * (kind === 'drink' ? 0.8 : kind === 'mag' ? 0.86 : kind === 'cig' ? 0.78 : 0.5 + q() * 0.34), col = HUE[Math.floor(q() * HUE.length)], n = kind === 'drink' || kind === 'cig' ? 1 + Math.floor(q() * 4) : 1;
+            for (let k = 0; k < n && px < w - 6; k++, px += pw) {
+              x.fillStyle = col; x.fillRect(px, y1 - ph, pw - 1.5, ph);
+              if (kind === 'drink') { x.fillStyle = '#f4f4f4'; x.fillRect(px + pw * 0.28, y1 - ph - 3, pw * 0.36, 4); x.fillStyle = 'rgba(255,255,255,.75)'; x.fillRect(px + 1, y1 - ph * 0.62, pw - 3.5, ph * 0.3); }
+              else if (kind === 'mag') { x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(px + 3, y1 - ph + 4, pw - 8, 9); x.fillStyle = HUE[Math.floor(q() * HUE.length)]; x.fillRect(px + 5, y1 - ph * 0.62, pw - 12, ph * 0.42); }
+              else { x.fillStyle = 'rgba(255,255,255,.82)'; x.fillRect(px + 1.5, y1 - ph * 0.64, pw - 4.5, ph * 0.28); x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(px + 3, y1 - ph * 0.55, Math.max(2, (pw - 8) * q()), 1.6); }
+              x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(px, y1 - ph, 1.6, ph); x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(px + pw - 3, y1 - ph, 1.5, ph);
+            }
+          }
+          x.fillStyle = '#f7f7f3'; x.fillRect(0, y1, w, 8);
+          if (kind !== 'cig') for (let px = 4; px < w; px += 24 + q() * 16) { x.fillStyle = q() < 0.22 ? '#ffd400' : q() < 0.1 ? '#e2231a' : '#fff'; x.fillRect(px, y1 + 1, 16, 6); x.fillStyle = '#222'; x.fillRect(px + 2, y1 + 3, 9, 1.5); }
+        }
+      }, kind === 'drink' ? 0.45 : 0.12);
+      const signM = () => cv(1024, 128, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#f08300'; x.fillRect(0, 0, w, 16); x.fillStyle = '#12924a'; x.fillRect(0, 16, w, 22); x.fillStyle = '#1b64b5'; x.fillRect(0, h - 16, w, 16); x.fillStyle = '#12924a'; x.font = 'bold 54px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('まちかどマート', w / 2, 76); x.fillStyle = '#f08300'; x.beginPath(); x.arc(w / 2 - 250, 76, 26, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.fillText('24', w / 2 - 250, 78); }, 0.85);
+      const poster = (bg, big, small) => cv(256, 340, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(12, 150, w - 24, 150); x.fillStyle = '#fff'; x.font = 'bold 60px sans-serif'; x.textAlign = 'center'; x.fillText(big, w / 2, 100); x.fillStyle = '#c8102e'; x.font = 'bold 76px sans-serif'; x.fillText(small, w / 2, 250); }, 0.25);
+      // 入れる店（コンビニ）: 実際の店の並び（窓ぎわに雑誌、中央に棚3列、奥に飲料の冷蔵、左に弁当の冷蔵、右にレジと煙草棚、店先にごみ箱とのぼり）
       const shop = (cx, cz, ry) => {
-        const q = new T.Group(), w = 11, d = 8, h = 3.3, f = d / 2; q.position.set(cx, 0, cz); q.rotation.y = ry;
+        const q = new T.Group(), w = 12, d = 9, h = 3.2, f = d / 2, cyl = K.cyl; q.position.set(cx, 0, cz); q.rotation.y = ry;
         const blk = (lx, lz, bw, bd) => TOWN.blocks.push(world(cx, cz, ry, lx, lz, bw, bd));
-        b(q, w, 0.12, d, 0, 0, 0, 'tile'); b(q, w + 0.3, 0.25, d + 0.3, 0, h, 0, 'white'); b(q, w - 0.3, 0.04, d - 0.3, 0, h - 0.05, 0, 'enamel');
-        for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) b(q, 1.2, 0.03, 0.3, -3.9 + i * 2.6, h - 0.1, -1.6 + j * 3.2, 'shojip');            // 天井の灯り
-        b(q, w, h, 0.15, 0, 0, -f + 0.07, 'white'); blk(0, -f + 0.07, w, 0.3);
-        [-1, 1].forEach(e => { b(q, 0.15, h, d, e * (w / 2 - 0.07), 0, 0, 'white'); blk(e * (w / 2 - 0.07), 0, 0.3, d); });
-        [[-3.35, 4.3], [3.35, 4.3]].forEach(s2 => { b(q, s2[1], 2.4, 0.05, s2[0], 0.5, f - 0.05, 'glass'); b(q, s2[1], 0.5, 0.12, s2[0], 0, f - 0.05, 'white'); [-1, 0, 1].forEach(e => b(q, 0.06, 2.9, 0.08, s2[0] + e * s2[1] / 2, 0, f - 0.05, 'stainless')); blk(s2[0], f - 0.05, s2[1], 0.3); });
-        b(q, w + 0.3, 0.85, 0.2, 0, 2.9, f + 0.05, 'white'); b(q, w + 0.3, 0.2, 0.22, 0, 3.05, f + 0.06, 'verde'); b(q, w + 0.3, 0.12, 0.22, 0, 3.32, f + 0.06, 'ochre'); b(q, 3.2, 0.42, 0.24, 0, 3.2, f + 0.08, 'shojip');
-        [-1.2, 1.2].forEach(e => b(q, 0.06, 2.9, 0.08, e, 0, f - 0.05, 'stainless')); b(q, 2.4, 0.1, 0.5, 0, 0.0, f + 0.2, 'greyd');
-        [-2.6, 0, 2.6].forEach((lx, i) => {                                                                                                        // 棚
-          b(q, 0.7, 1.45, 4.2, lx - 1.2, 0.12, -0.3, 'enamel'); blk(lx - 1.2, -0.3, 0.7, 4.2);
-          for (let y = 0.3; y < 1.5; y += 0.36) for (let k = 0; k < 9; k++) [-1, 1].forEach(e => b(q, 0.12, 0.24, 0.36, lx - 1.2 + e * 0.3, y + 0.12, -2.2 + k * 0.46, COL[(k * 5 + i * 3 + Math.round(y * 10) + (e > 0 ? 2 : 0)) % 6]));
+        const lm = (col, e) => new T.MeshStandardMaterial({ color: col, roughness: 0.35, emissive: new T.Color(col), emissiveIntensity: e });
+        const WALL = lm(0xf4f3ee, 0.32), FLOOR = lm(0xe9e8e2, 0.22), STEEL = 'stainless';
+        const mb = (m, ...a) => { const me = b(q, ...a, 'white'); me.material = m; return me; };
+        mb(FLOOR, w, 0.17, d, 0, 0, 0); b(q, w + 5, 0.14, 3.2, 0, 0, f + 1.6, 'stonefloor'); mb(WALL, w - 0.2, 0.05, d - 0.2, 0, h, 0); b(q, w + 0.4, 0.3, d + 0.4, 0, h + 0.75, 0, 'grey');
+        for (let i = -1; i <= 1; i++) for (let k = 0; k < 4; k++) b(q, 0.22, 0.03, 1.5, -2.4 + i * 2.4 + 1.2, h - 0.04, -3.1 + k * 2.05, 'shojip');   // 天井の蛍光灯
+        mb(WALL, w, h + 0.75, 0.15, 0, 0, -f + 0.07); blk(0, -f + 0.07, w, 0.3);
+        [-1, 1].forEach(e => { mb(WALL, 0.15, h + 0.75, d, e * (w / 2 - 0.07), 0, 0); blk(e * (w / 2 - 0.07), 0, 0.3, d); });
+        // 正面: 硝子、桟、自動扉（開いている）、看板の帯
+        [-1, 1].forEach(e => {
+          const gw = w / 2 - 1.15, gx = e * (1.15 + gw / 2);
+          b(q, gw, 2.45, 0.03, gx, 0.3, f - 0.06, 'glass'); b(q, gw, 0.3, 0.12, gx, 0, f - 0.06, 'white'); b(q, gw, 0.08, 0.1, gx, 2.72, f - 0.06, STEEL);
+          for (let k = 0; k <= 3; k++) b(q, 0.06, 2.8, 0.1, e * (1.15 + k * gw / 3), 0, f - 0.06, STEEL);
+          b(q, 0.95, 2.6, 0.03, e * 1.65, 0.1, f - 0.14, 'glass'); b(q, 0.05, 2.6, 0.05, e * 1.2, 0.1, f - 0.14, STEEL);
+          blk(gx, f - 0.06, gw, 0.3);
         });
-        b(q, w - 4.2, 2.1, 0.7, -1.9, 0.12, -f + 0.5, 'enamel'); for (let i = 0; i < 6; i++) { b(q, 1.0, 1.8, 0.04, -4.75 + i * 1.14, 0.25, -f + 0.87, 'glass'); b(q, 0.9, 1.6, 0.02, -4.75 + i * 1.14, 0.35, -f + 0.8, 'shojip'); for (let y = 0.45; y < 1.9; y += 0.4) for (let k = 0; k < 5; k++) K.cyl(q, 0.04, 0.2, -5.1 + i * 1.14 + k * 0.17, y, -f + 0.78, COL[(i + k * 2 + Math.round(y * 5)) % 6], { seg: 6 }); }
-        blk(-1.9, -f + 0.5, w - 4.2, 0.9);
-        b(q, 0.9, 1.0, 3.6, w / 2 - 1.3, 0.12, -1.6, 'wood'); b(q, 1.0, 0.05, 3.7, w / 2 - 1.3, 1.12, -1.6, 'enamel'); b(q, 0.4, 0.3, 0.4, w / 2 - 1.3, 1.17, -0.8, 'black'); b(q, 0.3, 0.22, 0.02, w / 2 - 1.35, 1.47, -0.8, 'shojip'); blk(w / 2 - 1.3, -1.6, 1.0, 3.7);
-        b(q, 0.5, 1.9, 3.2, w / 2 - 0.4, 0.12, -1.8, 'enamel'); for (let y = 0.5; y < 1.9; y += 0.35) for (let k = 0; k < 7; k++) b(q, 0.1, 0.22, 0.3, w / 2 - 0.68, y, -3.1 + k * 0.42, COL[(k + Math.round(y * 7)) % 6]);
-        b(q, 3.6, 1.3, 0.4, -3.3, 0.12, f - 0.45, 'enamel'); for (let k = 0; k < 9; k++) b(q, 0.3, 0.4, 0.04, -4.9 + k * 0.4, 0.9, f - 0.66, COL[k % 6], { rx: 0.25 }); blk(-3.3, f - 0.45, 3.6, 0.5);
-        Pp.vending(q, -w / 2 + 0.9, f + 0.5, 0, { col: 'white' }); b(q, 0.5, 0.9, 0.5, w / 2 - 0.6, 0, f + 0.45, 'greyd'); blk(-w / 2 + 1.1, f + 0.5, 1.8, 0.8);
-        K.cyl(q, 0.07, 5, w / 2 + 1.2, 0, f + 1.2, 'dsteel', { seg: 8 }); b(q, 1.5, 1.5, 0.25, w / 2 + 1.2, 5, f + 1.2, 'white'); b(q, 1.5, 0.3, 0.27, w / 2 + 1.2, 5.2, f + 1.2, 'verde'); b(q, 1.5, 0.16, 0.27, w / 2 + 1.2, 5.6, f + 1.2, 'ochre'); b(q, 1.0, 0.5, 0.28, w / 2 + 1.2, 5.85, f + 1.2, 'shojip');
+        b(q, 2.3, 0.14, 0.2, 0, 2.72, f - 0.06, STEEL); b(q, 2.2, 0.02, 1.0, 0, 0.07, f + 0.3, 'greyd');
+        mb(signM(), w + 0.4, 0.95, 0.3, 0, h - 0.1, f + 0.1);
+        [-1, 1].forEach(e => { b(q, 0.32, 0.95, d + 0.4, e * (w / 2 + 0.04), h - 0.1, 0, 'white'); b(q, 0.34, 0.2, d + 0.42, e * (w / 2 + 0.04), h + 0.05, 0, 'verde'); });
+        for (let i = 0; i < 5; i++) b(q, 0.9, 0.03, 0.16, -4.6 + i * 2.3, h - 0.14, f + 0.45, 'shojip');
+        b(q, w + 0.4, 0.06, 0.9, 0, h - 0.12, f + 0.4, 'white');
+        [[-4.9, '#e2231a', 'セール', '100円'], [-3.2, '#f2b90f', '新発売', 'おにぎり'], [4.2, '#1c6fd1', 'ATM', '24時間']].forEach(pz => mb(poster(pz[1], pz[2], pz[3]), 0.6, 0.8, 0.02, pz[0], 1.5, f - 0.02));
+        // 窓ぎわの雑誌棚、複写機、ATM
+        mb(goods(11, 'mag'), 3.6, 1.3, 0.34, -3.7, 0.12, f - 0.42); b(q, 3.7, 0.04, 0.4, -3.7, 1.42, f - 0.42, 'enamel'); blk(-3.7, f - 0.42, 3.6, 0.45);
+        b(q, 0.75, 1.0, 0.65, 2.3, 0.12, f - 0.55, 'enamel'); b(q, 0.7, 0.1, 0.6, 2.3, 1.12, f - 0.55, 'greyd'); b(q, 0.24, 0.16, 0.03, 2.45, 1.2, f - 0.3, 'shojip'); blk(2.3, f - 0.55, 0.8, 0.7);
+        b(q, 0.6, 1.55, 0.6, 4.0, 0.12, f - 0.55, 'greyd'); b(q, 0.4, 0.3, 0.03, 4.0, 1.1, f - 0.86, 'shojip'); b(q, 0.6, 0.18, 0.62, 4.0, 1.5, f - 0.55, 'blue'); blk(4.0, f - 0.55, 0.7, 0.7);
+        // 中央の棚3列
+        [-3.6, -1.2, 1.2].forEach((lx, i) => {
+          mb(goods(21 + i * 7), 0.74, 1.42, 4.0, lx, 0.14, 0); b(q, 0.8, 0.14, 4.06, lx, 0.02, 0, 'greyd'); b(q, 0.8, 0.04, 4.06, lx, 1.56, 0, 'enamel');
+          [-1, 1].forEach(e => mb(goods(40 + i * 3 + e), 0.76, 1.3, 0.3, lx, 0.14, e * 2.16));
+          b(q, 0.6, 0.22, 0.03, lx, 2.5, 0, 'verde'); cyl(q, 0.01, 0.5, lx, 2.72, 0, 'greyd', { seg: 4 });
+          blk(lx, 0, 0.8, 4.7);
+        });
+        // 奥: 飲料の冷蔵棚（扉つき）
+        mb(goods(71, 'drink'), 8.6, 2.0, 0.6, -1.5, 0.15, -f + 0.5); b(q, 8.7, 0.35, 0.7, -1.5, 2.15, -f + 0.5, 'greyd'); b(q, 8.4, 0.05, 0.05, -1.5, 2.1, -f + 0.82, 'shojip');
+        for (let i = 0; i <= 11; i++) { b(q, 0.05, 2.0, 0.05, -5.8 + i * 0.782, 0.15, -f + 0.83, STEEL); if (i < 11) b(q, 0.03, 0.4, 0.05, -5.8 + i * 0.782 + 0.1, 1.0, -f + 0.86, 'greyd'); }
+        b(q, 8.6, 1.95, 0.02, -1.5, 0.18, -f + 0.82, 'glass'); blk(-1.5, -f + 0.5, 8.7, 0.8);
+        // 左: 弁当・おにぎりの冷蔵棚
+        mb(goods(91), 0.7, 1.7, 4.6, -w / 2 + 0.5, 0.15, -0.6).material.emissiveIntensity = 0.4; b(q, 0.8, 0.3, 4.7, -w / 2 + 0.5, 1.85, -0.6, 'white'); b(q, 0.05, 0.04, 4.5, -w / 2 + 0.86, 1.83, -0.6, 'shojip'); b(q, 0.82, 0.14, 4.7, -w / 2 + 0.5, 0.02, -0.6, 'greyd'); blk(-w / 2 + 0.5, -0.6, 0.8, 4.7);
+        // 右: レジ台、揚げ物の保温棚、珈琲の機械、うしろに煙草棚
+        b(q, 0.7, 0.95, 4.4, 3.6, 0.1, -1.6, 'white'); b(q, 0.76, 0.05, 4.46, 3.6, 1.05, -1.6, 'enamel'); b(q, 0.02, 0.2, 4.4, 3.24, 0.75, -1.6, 'verde'); b(q, 0.02, 0.08, 4.4, 3.24, 0.62, -1.6, 'ochre'); blk(3.6, -1.6, 0.8, 4.5);
+        [-2.6, -1.0].forEach(lz => { b(q, 0.36, 0.3, 0.4, 3.7, 1.1, lz, 'black'); b(q, 0.03, 0.24, 0.32, 3.5, 1.42, lz, 'shojip'); b(q, 0.2, 0.02, 0.3, 3.4, 1.1, lz + 0.5, 'greyd'); });
+        b(q, 0.5, 0.55, 0.9, 3.6, 1.1, 0.1, 'glass'); b(q, 0.44, 0.03, 0.84, 3.6, 1.12, 0.1, 'shojip'); for (let k = 0; k < 8; k++) b(q, 0.14, 0.07, 0.08, 3.5 + (k % 2) * 0.2, 1.17 + Math.floor(k / 4) * 0.22, -0.2 + (k % 4) * 0.2, 'ochre'); b(q, 0.52, 0.05, 0.92, 3.6, 1.65, 0.1, STEEL);
+        b(q, 0.45, 0.7, 0.5, 3.6, 1.1, -3.5, 'black'); b(q, 0.03, 0.2, 0.3, 3.36, 1.5, -3.5, 'shojip');
+        mb(goods(55, 'cig'), 0.22, 1.25, 3.8, w / 2 - 0.3, 1.25, -1.6); b(q, 0.4, 1.15, 3.9, w / 2 - 0.36, 0.1, -1.6, 'enamel'); b(q, 0.26, 0.25, 3.9, w / 2 - 0.3, 2.5, -1.6, 'verde');
+        TOWN.statics.push([world(cx, cz, ry, 4.45, -1.8, 0, 0)[0], world(cx, cz, ry, 4.45, -1.8, 0, 0)[2], ry - PIh, '店員', 'いらっしゃいませ。奥の冷蔵棚に飲み物、窓ぎわに雑誌があります。']);
+        // 店先: ごみ箱、のぼり、自販機、柱の看板
+        [3.0, 3.75, 4.5].forEach((lx, i) => { b(q, 0.6, 0.95, 0.5, lx, 0, f + 0.42, 'greyd'); b(q, 0.62, 0.1, 0.52, lx, 0.95, f + 0.42, ['blue', 'yellow', 'red'][i]); b(q, 0.3, 0.12, 0.02, lx, 0.7, f + 0.68, 'black'); }); blk(3.75, f + 0.42, 2.2, 0.6);
+        [-5.2, -4.2].forEach((lx, i) => { cyl(q, 0.015, 2.4, lx, 0, f + 1.3, 'white', { seg: 5 }); b(q, 0.5, 1.6, 0.015, lx + 0.26, 0.75, f + 1.3, i ? 'blue' : 'red'); b(q, 0.3, 0.16, 0.3, lx, 0, f + 1.3, 'greyd'); });
+        Pp.vending(q, -2.2, f + 0.5, 0, { col: 'white' }); blk(-2.2, f + 0.5, 1.2, 0.8);
+        cyl(q, 0.08, 5.2, w / 2 + 1.4, 0, f + 1.2, 'dsteel', { seg: 8 }); mb(signM(), 2.6, 0.9, 0.25, w / 2 + 1.4, 5.2, f + 1.2);
         tg.add(q);
         TOWN.shops.push(world(cx, cz, ry, 0, 0, w, d));
         K.props.lights.push([cx + Math.sin(ry) * (f + 0.4), 3.1, cz + Math.cos(ry) * (f + 0.4), 2]);
       };
+      TOWN.statics = [];
       TOWN.shops = [];
       const zs = [z0].concat(DIST.map(D => D.z), [z1]);
-      shop(0, z0 + 6.5, Math.PI);                                   // 大通りの南の突き当たりに、入れる店
+      shop(0, z0 + 7, Math.PI);                                   // 大通りの南の突き当たりに、入れる店
       for (let i = 0; i < zs.length - 1; i++) {
         const di = Math.min(DIST.length - 1, i), D = DIST[Math.max(0, i - 1)], fillK = (i === 0 ? DIST[0] : r() < 0.5 ? D : DIST[di]).fill;
         if (fillK === 'forest') continue;
@@ -1235,6 +1295,7 @@
           }
         });
       });
+      DIST.forEach((D, i) => { if (D.fill === 'forest') return; [[1, 1], [-1, -1], [1, -1]].slice(0, D.fill === 'city' ? 3 : 2).forEach((e, k) => TOWN.statics.push([e[0] * (AV + 1.4), D.z + e[1] * (ST + 1.3), r() * 6.28, '待ち合わせの人', ''])); });
       // 路肩に停めた車（大通りと各通り）
       const CC = ['white', 'grey', 'black', 'blue', 'red', 'enamel', 'greyd', 'stainless'];
       for (let zz = z0 - 8; zz > z1 + 8; zz -= 7.5) [-1, 1].forEach(e => { if (r() < 0.38 && !DIST.some(D => Math.abs(D.z - zz) < ST + 6)) { const x = e * (AV - 3.2); Pp.car(tg, x, zz, e > 0 ? Math.PI : 0, { col: CC[Math.floor(r() * CC.length)] }); TOWN.blocks.push([x - 0.9, x + 0.9, zz - 2.2, zz + 2.2]); } });
@@ -1349,7 +1410,8 @@
     });
     // 通りを歩く人
     const cols = [[0x8a4b3a, 0x2d3440], [0x4d6b52, 0x51463c], [0xc9c3b4, 0x394a63], [0x6b5b8a, 0x2f2f33], [0xb98a2e, 0x3b3b3b], [0x3f6f8c, 0x6a6258]];
-    TOWN.roads.forEach((R, ri) => { const w = R[1] - R[0], l = R[3] - R[2], ns = l > w; [-1, 1].forEach((e, k) => { const f = figure(cols[(ri * 2 + k) % cols.length].concat([0, [0x2b2320, 0x5a4636, 0x8c8c8c][(ri + k) % 3]])); tg.add(f); TOWN.npcs.push({ f, ns, a: ns ? R[2] + 3 : R[0] + 3, b: ns ? R[3] - 3 : R[1] - 3, c: ns ? e * (AV - 1.1) : (R[2] + R[3]) / 2 + e * (ST - 1.1), t: r(), dir: e, sp: 1.1 + r() * 0.5, ph: r() * 6 }); }); });
+    TOWN.roads.forEach((R, ri) => { const w = R[1] - R[0], l = R[3] - R[2], ns = l > w; [-1, 1].forEach((e, k0) => { for (let m = 0, nn = Math.max(1, Math.min(TOUCH ? 3 : 5, Math.round(Math.max(w, l) / 70))); m < nn; m++) { const k = k0 + m; const f = figure(cols[(ri * 2 + k) % cols.length].concat([0, [0x2b2320, 0x5a4636, 0x8c8c8c][(ri + k) % 3]])); tg.add(f); TOWN.npcs.push({ f, ns, a: ns ? R[2] + 3 : R[0] + 3, b: ns ? R[3] - 3 : R[1] - 3, c: ns ? e * (AV - 1.1) : (R[2] + R[3]) / 2 + e * (ST - 1.1), t: r(), dir: e, sp: 1.1 + r() * 0.5, ph: r() * 6 }); } }); });
+    (TOWN.statics || []).forEach((st, i) => { const f = figure(cols[i % cols.length].concat([0, 0x2b2320])); f.position.set(st[0], 0, st[1]); f.rotation.y = st[2]; tg.add(f); TOWN.npcs.push({ f, st: 1, name: st[3], line: st[4] }); });
   }
 
   // 建物は近づいたときに作り、遠く離れたら手放す（起動を軽く、記憶域を小さく保つ）
@@ -1434,7 +1496,7 @@
     hero.position.set(W.x, W.y, W.z);
     if (len > 0.05) { const a = Math.atan2(dx, dz); let d = a - hero.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); hero.rotation.y += d * Math.min(1, dt * 12); const p0 = Math.floor(TOWN.ph / Math.PI); TOWN.ph += dt * (2.2 + sp * 1.15); if (!TOWN.air && !car && Math.floor(TOWN.ph / Math.PI) !== p0) sfx('step', 0.9 + Math.random() * 0.3); }
     heroAnim(dt, len > 0.05, run && !TOWN.indoor, sp);
-    TOWN.npcs.forEach(n => { if (n.wait > 0) { n.wait -= dt; return; } n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = Math.abs(p - (n.ns ? W.z : W.x)) < 90 && Math.abs(n.c - (n.ns ? W.x : W.z)) < 90; n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
+    TOWN.npcs.forEach(n => { if (n.st) { if (n.P) { const on = Math.hypot(n.f.position.x - W.x, n.f.position.z - W.z) < 70; n.f.visible = on; if (on) n.P.mixer.update(dt); } return; } if (n.wait > 0) { n.wait -= dt; return; } n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = Math.abs(p - (n.ns ? W.z : W.x)) < 90 && Math.abs(n.c - (n.ns ? W.x : W.z)) < 90; n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
     let want = null, wd = 1e9;
