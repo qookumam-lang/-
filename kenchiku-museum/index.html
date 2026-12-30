@@ -91,6 +91,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 }
 #toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-8px);padding:9px 18px;border-radius:999px;background:rgba(20,26,34,.86);color:#fff;font-size:13px;font-weight:500;opacity:0;transition:opacity .35s,transform .35s;pointer-events:none;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
 #boot{position:absolute;inset:0;display:grid;place-items:center;background:var(--stage,#dfe5ea);color:var(--mute);font-size:14px;z-index:5}
+#t-next{color:var(--accent)!important;font-weight:700}
+#t-next i{display:inline-block;font-style:normal;margin:0 3px}
+#tbtn #tquiz{grid-column:1/3;background:#e0a100;color:#1b1400;border-color:transparent;font-weight:700}
+#quiz{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,360px);padding:16px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 40px rgba(0,0,0,.4);z-index:15;display:flex;flex-direction:column;gap:10px}
+#q-h{font-size:11.5px;letter-spacing:.1em;color:#b88400;font-weight:700}
+#q-q{font-family:var(--display);font-size:17px;line-height:1.5}
+#q-a{display:flex;flex-direction:column;gap:8px}
+#q-a button{padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:var(--soft);text-align:left;font-size:14px}
+#q-a button.ok{background:#1f8a4c;color:#fff;border-color:transparent}
+#q-a button.ng{background:#b3372f;color:#fff;border-color:transparent}
+#q-r{font-size:12.5px;color:var(--mute);min-height:1.2em}
+#q-x{align-self:flex-end;padding:6px 14px;border-radius:999px;border:1px solid var(--line);font-size:12.5px}
 #tload{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(20,26,34,.72);color:#fff;font-size:12px;pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.big{font-size:16px;padding:12px 24px;background:rgba(29,79,216,.92)}
@@ -163,16 +175,21 @@ h2.sub{margin-top:16px}
       <button type="button" id="zhome" aria-label="視点を最初に戻す">戻</button>
     </div>
     <div id="thud">
-      <div id="tbar"><b id="t-where"></b><span id="t-sub"></span><span id="t-prog"></span></div>
+      <div id="tbar"><b id="t-where"></b><span id="t-sub"></span><span id="t-prog"></span><span id="t-next"></span></div>
       <canvas id="mini" width="120" height="190" aria-label="街の地図"></canvas>
       <div id="tbtn">
         <button type="button" id="tlook" hidden>この建物をくわしく見る</button>
+        <button type="button" id="tquiz" hidden>★ クイズに挑戦</button>
         <button type="button" id="tod">昼</button>
         <button type="button" id="season">夏</button>
         <button type="button" id="list">建物一覧</button>
         <button type="button" id="who">人物</button>
         <button type="button" id="run" aria-pressed="false">走る</button>
         <button type="button" id="jump">ジャンプ</button>
+      </div>
+      <div id="quiz" hidden role="dialog" aria-label="クイズ">
+        <div id="q-h"></div><div id="q-q"></div><div id="q-a"></div><div id="q-r"></div>
+        <button type="button" id="q-x">とじる</button>
       </div>
       <div id="toast" role="status"></div>
       <div id="tload" hidden>建物を読み込み中…</div>
