@@ -410,6 +410,8 @@
     });
   };
   // x 方向に延びるサッシ（z 一定）。div は方立の x 位置、door は [x0,x1] の扉
+  // 歩行時に通り抜けられる扉の範囲を登録する。ax は通り抜ける向き（'x' か 'z'）
+  K.door = function (g, x0, x1, y0, y1, z0, z1, ax) { (g.userData.doors = g.userData.doors || []).push([x0, x1, y0, y1, z0, z1, ax]); };
   K.sash = function (g, x0, x1, z, y, h, o) {
     o = o || {};
     const f = o.f || 0.045, d = o.d || 0.06, m = o.m || 'dsteel', w = x1 - x0, cx = (x0 + x1) / 2;
@@ -419,6 +421,7 @@
     K.box(g, w - f, h - f, 0.012, cx, y + f / 2, z, 'glass');
     if (o.door) {
       const [a, b] = o.door, e = 0.07;
+      K.door(g, a, b, y - 0.3, y + h, z - 0.5, z + 0.5, 'z');
       K.box(g, b - a, e, d + 0.01, (a + b) / 2, y + f, z, m); K.box(g, b - a, e, d + 0.01, (a + b) / 2, y + h - f - e, z, m);
       [a + e / 2, b - e / 2].forEach(x => K.box(g, e, h - 2 * f, d + 0.01, x, y + f, z, m));
       K.box(g, 0.03, 0.03, 0.16, (o.hinge === 'a' ? b : a) + (o.hinge === 'a' ? -0.1 : 0.1), y + 1.0, z, 'steel');
@@ -445,11 +448,13 @@
   // 鉢植え
   /* 実物をスキャンした鉢植えの3Dモデル（Poly Haven, CC0）。読めなければ下の簡易な形を使う */
   const MODELS = {};
+  K.b64 = t => { const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
+  K.script = src => new Promise(res => { const e = document.createElement('script'); e.src = src; e.onload = e.onerror = () => res(); document.head.append(e); });
   K.loadModels = function (base) {
     if (!T.GLTFLoader) return Promise.resolve();
-    return Promise.all([['big', 'potted_plant_02'], ['small', 'potted_plant_04']].map(([k, f]) => new Promise(res => {
+    return K.script(base + 'plants.js').then(() => Promise.all(Object.entries(window.__PLANTS || {}).map(([k, data]) => new Promise(res => {
       try {
-        new T.GLTFLoader().load(base + f + '.gltf', g => {
+        new T.GLTFLoader().parse(K.b64(data), '', g => {
           const root = g.scene, bb = new T.Box3();
           root.traverse(o => {
             if (/_ground$/.test(o.name)) o.visible = false;
@@ -457,17 +462,18 @@
           });
           root.updateMatrixWorld(true);
           root.traverse(o => { if (o.isMesh && o.visible) bb.expandByObject(o); });
-          MODELS[k] = { root, h: bb.max.y - bb.min.y, y0: bb.min.y, cx: (bb.min.x + bb.max.x) / 2, cz: (bb.min.z + bb.max.z) / 2 };
+          MODELS[k] = { root, h: bb.max.y - bb.min.y, y0: bb.min.y };
           res();
-        }, undefined, () => res());
+        }, () => res());
       } catch (e) { res(); }
-    })));
+    })))).then(() => { delete window.__PLANTS; });
   };
   let plantN = 0;
   function plantModel(g, x, y, z, h) {
     const m = h >= 1 ? MODELS.big : MODELS.small;
     if (!m) return false;
-    const q = m.root.clone(), k = Math.min(h / m.h, h >= 1 ? 1.9 : 3);
+    const q = m.root.clone(); q.traverse(o => { o.userData.noCollide = 1; });
+    const k = Math.min(h / m.h, h >= 1 ? 1.9 : 3);
     q.scale.setScalar(k);
     q.rotation.y = (plantN++) * 2.1;
     q.position.set(x, y - m.y0 * k, z);

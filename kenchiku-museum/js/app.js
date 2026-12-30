@@ -45,9 +45,13 @@
   const SUN = new T.Vector3(-0.55, 1, 0.7).normalize();      // 画像が読めないときの太陽の向き
   let hasSky = false;
   function loadSky(base) {
-    const hdr = new Promise(res => {
+    const hdr = K.script(base + 'sky_hdr.js').then(() => {
       try {
-        new T.RGBELoader().setDataType(T.FloatType).load(base + 'sky_1k.hdr', t => {
+        const px = new T.RGBELoader().setDataType(T.FloatType).parse(K.b64(window.__SKY_HDR));
+        delete window.__SKY_HDR;
+        const t = new T.DataTexture(px.data, px.width, px.height, T.RGBAFormat, T.FloatType);
+        t.colorSpace = T.LinearSRGBColorSpace; t.minFilter = t.magFilter = T.LinearFilter; t.flipY = true; t.generateMipmaps = false; t.needsUpdate = true;
+
           t.mapping = T.EquirectangularReflectionMapping;
           // いちばん明るい画素を太陽とみなし、影を落とす平行光の向きを合わせる
           const d = t.image.data, w = t.image.width, h = t.image.height;
@@ -60,9 +64,7 @@
           SUN.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)).normalize();
           scene.environment = t;
           hasSky = true;
-          res();
-        }, undefined, () => res());
-      } catch (e) { res(); }
+      } catch (e) { /* 空の画像なしで続行 */ }
     });
     const bg = new Promise(res => {
       new T.TextureLoader().load(base + 'sky.jpg', t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; scene.background = t; res(); }, undefined, () => res());
@@ -250,6 +252,8 @@
     S.floor = i;
     Object.assign(W, { x: f.x, y: f.y, z: f.z, yaw: f.yaw || 0, pitch: f.pitch || 0, eye: f.eye || 1.5 });
     document.querySelectorAll('#floors button').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    solidOn();
+    $('#walkhelp').textContent = cols ? '画面をなぞって見回す ／ 左の丸で歩く（W A S D）。階段は歩いて登れます。扉は通り抜けられます' : '画面をなぞって見回す ／ 左の丸で歩く（キーボードは W A S D）';
     dirty = true;
   }
   function setWalk(on) {
@@ -258,7 +262,7 @@
     stage.classList.toggle('walking', on);
     if (on) {
       const d = K.byId[S.bid], s = curBB.getSize(new T.Vector3());
-      W.speed = Math.min(14, Math.max(1.2, Math.max(s.x, s.z) / 9));
+      W.speed = d.solid ? 1.5 : Math.min(14, Math.max(1.2, Math.max(s.x, s.z) / 9));
       const fl = $('#floors');
       fl.textContent = '';
       d.floors.forEach((f, i) => { const b = el('button', 'chip', f.n); b.type = 'button'; b.addEventListener('click', () => gotoFloor(i)); fl.append(b); });
@@ -267,6 +271,36 @@
     person.visible = !on && S.mode === 'one';
     applyVis();
     syncUI();
+  }
+  /* 「作り込み」の建物では人として歩く: 床に足がつき、段差（35cmまで）は登れ、壁・ガラス・家具は抜けられない。扉は通れる */
+  const RC = new T.Raycaster(), rv1 = new T.Vector3(), rv2 = new T.Vector3();
+  const BODY = 0.2, STEP = 0.35;
+  let cols = null, doors = [];
+  function solidOn() {
+    const d = K.byId[S.bid];
+    if (!S.walk || !d.solid) { cols = null; return; }
+    const g = model(S.bid);
+    cols = []; doors = g.userData.doors || [];
+    g.updateMatrixWorld(true);
+    g.traverse(o => { if (o.isMesh && o.visible && !o.userData.noCollide) cols.push(o); });
+  }
+  function probe(x, y, z, dx, dy, dz, len) {
+    RC.set(rv1.set(x, y, z), rv2.set(dx, dy, dz)); RC.far = len;
+    const h = RC.intersectObjects(cols, false);
+    return h.length ? h[0] : null;
+  }
+  const inDoor = (x, z) => doors.find(d => x >= d[0] && x <= d[1] && W.y + 0.9 >= d[2] && W.y + 0.9 <= d[3] && z >= d[4] && z <= d[5]);
+  function slide(dx, dz) {                      // 1軸ずつ動かす（ぶつかった軸だけ止めるので、壁に沿って滑る）
+    if (!dx && !dz) return;
+    const nx = W.x + dx, nz = W.z + dz, cur = inDoor(W.x, W.z), nxt = inDoor(nx, nz);
+    if (cur && !nxt && ((dx && cur[6] === 'z') || (dz && cur[6] === 'x'))) return;      // 扉の中では横の枠を抜けない
+    if (!cur && !nxt) {
+      const l = Math.abs(dx + dz) + BODY, sx = Math.sign(dx), sz = Math.sign(dz);
+      const m = Math.abs(dx + dz);                // ひざの高さは短く探る（階段の次の次の段を壁と見なさないため）
+      if (probe(W.x, W.y + STEP + 0.07, W.z, sx, 0, sz, m + 0.12)) return;
+      for (const h of [0.95, 1.5]) if (probe(W.x, W.y + h, W.z, sx, 0, sz, l)) return;
+    }
+    W.x = nx; W.z = nz;
   }
   function stepWalk(dt) {
     let mx = joy.x, mz = joy.y;
@@ -277,9 +311,12 @@
     if (keys.ArrowLeft) W.yaw += 1.6 * dt;
     if (keys.ArrowRight) W.yaw -= 1.6 * dt;
     const sn = Math.sin(W.yaw), cs = Math.cos(W.yaw), v = W.speed * dt;
-    W.x += (-sn * -mz + cs * mx) * v;
-    W.z += (-cs * -mz - sn * mx) * v;
-    return mx || mz || keys.ArrowLeft || keys.ArrowRight;
+    const dx = (-sn * -mz + cs * mx) * v, dz = (-cs * -mz - sn * mx) * v;
+    if (!cols) { W.x += dx; W.z += dz; return mx || mz || keys.ArrowLeft || keys.ArrowRight; }
+    slide(dx, 0); slide(0, dz);
+    const f = probe(W.x, W.y + STEP + 0.1, W.z, 0, -1, 0, 40), gy = f ? f.point.y : 0, y0 = W.y;
+    W.y = gy > W.y ? Math.min(gy, W.y + 2.6 * dt) : Math.max(gy, W.y - 6 * dt);
+    return mx || mz || keys.ArrowLeft || keys.ArrowRight || Math.abs(W.y - y0) > 1e-4;
   }
 
   /* ── 入力 ── */
@@ -556,7 +593,7 @@
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
-  window.__app = { S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
-  const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/models/'), loadSky('assets/')]).then(() => start(saved));
+  window.__app = { S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/'), loadSky('assets/')]).then(() => start(saved));
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();
