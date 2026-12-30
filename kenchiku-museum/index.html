@@ -59,7 +59,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .walking #hud{display:block}
 .walking #info,.walking #modes,.walking #zoom,.walking #labels{display:none}
 #exit{position:absolute;top:12px;right:12px;padding:7px 14px;border-radius:8px;background:var(--ink);color:var(--panel);font-weight:500;font-size:13px}
-#floors{position:absolute;top:12px;left:12px;right:130px;display:flex;flex-wrap:wrap;gap:6px}
+#floors{position:absolute;top:12px;left:12px;right:118px;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 18px 2px 2px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}
+#floors::-webkit-scrollbar{display:none}
+#floors .chip{flex:none;white-space:nowrap}
+#walkhelp{transition:opacity .6s}
+#walkhelp.gone{opacity:0;pointer-events:none}
 #floors .chip:not([aria-pressed="true"]){background:var(--panel)}
 #joy{position:absolute;left:18px;bottom:18px;width:104px;height:104px;border-radius:50%;background:color-mix(in srgb,var(--panel) 72%,transparent);border:1px solid var(--line);touch-action:none;display:grid;place-items:center}
 #knob{width:44px;height:44px;border-radius:50%;background:var(--accent);pointer-events:none}

@@ -350,6 +350,8 @@
     S.floor = i;
     Object.assign(W, { x: f.x, y: f.y, z: f.z, yaw: f.yaw || 0, pitch: f.pitch || 0, eye: f.eye || 1.5 });
     document.querySelectorAll('#floors button').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    { const fl = $('#floors'), cur = fl.children[i]; if (cur) fl.scrollTo({ left: cur.offsetLeft - fl.clientWidth / 2 + cur.offsetWidth / 2, behavior: 'smooth' }); }
+    { const h = $('#walkhelp'); h.classList.remove('gone'); clearTimeout(h._t); h._t = setTimeout(() => h.classList.add('gone'), 6000); }   // 操作の説明は数秒で消す
     solidOn();
     $('#walkhelp').textContent = cols ? '画面をなぞって見回す ／ 左の丸で歩く（W A S D）。階段は歩いて登れます。扉は通り抜けられます' : '画面をなぞって見回す ／ 左の丸で歩く（キーボードは W A S D）';
     dirty = true;
