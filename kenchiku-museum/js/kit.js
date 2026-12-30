@@ -27,24 +27,62 @@
     concF: { tex: 'concF', uv: [7.2, 3.6], rough: 0.78, bump: 0.02, size: 2048, sizeY: 1024 },   // 打放し: 型枠パネル 900×1800、Pコン 600×450 ピッチ
     concS: { tex: 'concS', uv: [2, 2], rough: 0.9 },          // 目地のないコンクリート面
     slate: { tex: 'slate', uv: [2.4, 2.4], rough: 0.42, bump: 0.012, size: 1024 },     // 玄昌石 300角
-    kawara: { tex: 'kawara', uv: [1.35, 1.5], rough: 0.5, bump: 0.05 },
-    boards: { tex: 'boards', uv: [1.8, 1.8], rough: 0.9, bump: 0.02 },
-    asphalt: { tex: 'asphalt', uv: [3, 3], rough: 0.95 },
-    tsuchikabe: { tex: 'tsuchikabe', uv: [2, 2], rough: 0.95 },
-    floorwood: { tex: 'floorwood', uv: [1.44, 1.44], rough: 0.6 },
+    kawara: { tex: 'kawara', img: 'roof', nor: 'roof_n', uv: [1.5, 1.5], rough: 0.55 },
+    boards: { tex: 'boards', img: 'planks', nor: 'planks_n', uv: [1.6, 1.6], rough: 0.8, tint: '#b9a48e' },
+    asphalt: { tex: 'asphalt', img: 'asphalt', nor: 'asphalt_n', uv: [3, 3], rough: 0.92 },
+    tsuchikabe: { tex: 'tsuchikabe', img: 'plaster', uv: [1, 1], rough: 0.95, tint: '#e9dcbd' },
+    floorwood: { tex: 'floorwood', img: 'wood', uv: [1.7, 1.7], rough: 0.5 },
     oak: { tex: 'oak', uv: [1.2, 1.2], rough: 0.6 },
     tile: { tex: 'tile', uv: [0.8, 0.8], rough: 0.35 }
   };
   function rng(seed) { let a = seed >>> 0; return () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296); }
-  function canvasTex(w, h, draw) {
+  /* 実写スキャン素材（Poly Haven, CC0）。起動前に K.preload() で読み込む */
+  const IMG = {};
+  K.preload = function (base) {
+    const names = ['conc', 'roof', 'roof_n', 'planks', 'planks_n', 'asphalt', 'asphalt_n', 'wood', 'plaster'];
+    return Promise.all(names.map(n => new Promise(res => {
+      const im = new Image();
+      im.onload = () => { IMG[n] = im; res(); };
+      im.onerror = () => res();                      // 読めなければ手描きの模様のまま進める
+      im.src = base + n + '.jpg';
+    })));
+  };
+  // 写真素材を実寸でタイル状に敷く。U はキャンバス幅が表す長さ(m)、tm は写真1枚の実寸(m)
+  function photo(x, w, h, name, U, tm, tint) {
+    const im = IMG[name];
+    if (!im) return false;
+    const n = Math.max(1, Math.round(U / tm)), s = w / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j * s < h; j++) x.drawImage(im, i * s, j * s, s + 0.5, s + 0.5);
+    if (name === 'conc') { x.globalCompositeOperation = 'saturation'; x.fillStyle = 'hsl(60,6%,50%)'; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over'; }   // 打放しは無彩色に近づける
+    if (tint) { x.globalCompositeOperation = 'multiply'; x.fillStyle = tint; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over'; }
+    return true;
+  }
+  function mkCanvas(w, h, draw) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
-    draw(c.getContext('2d'), w, h);
-    const t = new T.CanvasTexture(c);
+    draw(c.getContext('2d', { willReadFrequently: true }), w, h);
+    return c;
+  }
+  function asTex(src, srgb) {
+    const t = src.getContext ? new T.CanvasTexture(src) : new T.Texture(src);
     t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.encoding = T.sRGBEncoding;
+    t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
     t.anisotropy = 8;
+    t.needsUpdate = true;
     return t;
+  }
+  // 高さの絵（白＝高い）から法線マップをつくる。k は「1階調の差がつくる傾き」
+  function bumpToNormal(c, k) {
+    const w = c.width, h = c.height, x = c.getContext('2d'), d = x.getImageData(0, 0, w, h), a = d.data, hgt = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) hgt[i] = a[i * 4] / 255;
+    for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) {
+      const l = hgt[y * w + ((u + w - 1) % w)], r = hgt[y * w + ((u + 1) % w)], up = hgt[((y + h - 1) % h) * w + u], dn = hgt[((y + 1) % h) * w + u];
+      let nx = (l - r) * k, ny = (dn - up) * k, nz = 1;
+      const m = 1 / Math.hypot(nx, ny, nz), o = (y * w + u) * 4;
+      a[o] = (nx * m * 0.5 + 0.5) * 255; a[o + 1] = (ny * m * 0.5 + 0.5) * 255; a[o + 2] = (nz * m * 0.5 + 0.5) * 255; a[o + 3] = 255;
+    }
+    x.putImageData(d, 0, 0);
+    return c;
   }
   function mottle(x, w, h, r, n, dark, light, size) {
     for (let i = 0; i < n; i++) {
@@ -64,6 +102,7 @@
     concF(x, w, h, bump) {
       const r = rng(7), pw = w / 4, ph = h / 4, m = w / 7.2;
       x.fillStyle = bump ? '#808080' : '#a5a39b'; x.fillRect(0, 0, w, h);
+      if (!bump) photo(x, w, h, 'conc', 7.2, 1.5, '#e4e2dc');
       if (!bump) {
         for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = r(); x.fillStyle = v < 0.5 ? `rgba(60,60,58,${0.03 + r() * 0.07})` : `rgba(240,238,230,${0.02 + r() * 0.06})`; x.fillRect(i * pw, j * ph, pw, ph); }
         mottle(x, w, h, r, 70, 'rgba(70,70,66,0.05)', 'rgba(235,233,225,0.05)', 260);
@@ -87,6 +126,7 @@
     concS(x, w, h) {
       const r = rng(11);
       x.fillStyle = '#aeaca5'; x.fillRect(0, 0, w, h);
+      photo(x, w, h, 'conc', 2, 1.5, '#e8e6e0');
       mottle(x, w, h, r, 26, 'rgba(70,70,66,0.05)', 'rgba(235,233,225,0.05)', 200);
       speck(x, w, h, r, 3500, 0.10);
     },
@@ -161,12 +201,14 @@
   };
   // 建物ごとの一点ものの模様を登録する
   K.defTex = (name, def, draw) => { TEXPAL[name] = Object.assign({ tex: name }, def); DRAW[name] = draw; };
-  K.texTools = { rng, mottle, speck };
+  K.texTools = { rng, mottle, speck, photo };
   const texCache = {};
   function tex(n, bump) {
     const k = n + (bump ? '#b' : ''), t = TEXPAL[n] || {}, w = t.size || 512, h = t.sizeY || t.size || 512;
-    if (!texCache[k]) { texCache[k] = canvasTex(w, h, (x, cw, ch) => DRAW[t.tex || n](x, cw, ch, bump)); if (bump) texCache[k].encoding = T.LinearEncoding; }
-    return texCache[k];
+    if (texCache[k]) return texCache[k];
+    if (t.img) return (texCache[k] = bump ? (IMG[t.nor] ? asTex(IMG[t.nor], false) : null) : asTex(mkCanvas(1024, 1024, (x, cw, ch) => { if (!photo(x, cw, ch, t.img, 1, 1, t.tint)) DRAW[t.tex](x, cw, ch); }), true));
+    const c = mkCanvas(w, h, (x, cw, ch) => DRAW[t.tex || n](x, cw, ch, bump));
+    return (texCache[k] = bump ? asTex(bumpToNormal(c, t.bump / (2 * t.uv[0] / w)), false) : asTex(c, true));
   }
 
   K.clip = new T.Plane(new T.Vector3(-1, 0, 0), 1e6);
@@ -175,12 +217,12 @@
     if (cache[n]) return cache[n];
     if (TEXPAL[n]) {
       const t = TEXPAL[n], mt = new T.MeshStandardMaterial({ map: tex(n), roughness: t.rough, side: T.DoubleSide, clippingPlanes: [K.clip] });
-      if (t.bump) { mt.bumpMap = tex(n, true); mt.bumpScale = t.bump; }
+      if (t.bump || t.nor) { const nm = tex(n, true); if (nm) { mt.normalMap = nm; const ns = t.ns || 1; mt.normalScale = new T.Vector2(ns, ns); } }
       mt.userData.uv = t.uv;
       return (cache[n] = mt);
     }
     const p = PAL[n] || PAL.white;
-    const o = { color: new T.Color(p[0]).convertSRGBToLinear(), roughness: p[1], metalness: p[2] || 0, side: T.DoubleSide, clippingPlanes: [K.clip] };
+    const o = { color: new T.Color(p[0]), roughness: p[1], metalness: p[2] || 0, side: T.DoubleSide, clippingPlanes: [K.clip] };
     if (p[3]) { o.transparent = true; o.opacity = p[3]; o.depthWrite = false; }
     return (cache[n] = new T.MeshStandardMaterial(o));
   };
@@ -385,11 +427,11 @@
   // 室内の灯り（電球＋暖色の点光源）
   K.lamp = function (g, x, y, z, o) {
     o = o || {};
-    const bulb = new T.Mesh(new T.SphereGeometry(o.r || 0.05, 12, 8), new T.MeshBasicMaterial({ color: 0xfff0cf, clippingPlanes: [K.clip] }));
+    const bulb = new T.Mesh(new T.SphereGeometry(o.r || 0.05, 12, 8), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe2b8, emissiveIntensity: 6, clippingPlanes: [K.clip] }));
     bulb.position.set(x, y, z);
     g.add(bulb);
     if (o.cord) K.cyl(g, 0.006, o.cord, x, y, z, 'black', { seg: 5 });
-    const L = new T.PointLight(0xffd2a0, o.i || 0.55, o.dist || 7, 2);
+    const L = new T.PointLight(0xffd2a0, (o.i || 0.55) * 14, o.dist || 7, 2);
     L.position.set(x, y - 0.05, z);
     g.add(L);
   };
@@ -401,7 +443,38 @@
     [0, h - 0.04, h * 0.5].forEach(d => K.box(g, x1 - x0 + 0.03, 0.04, 0.025, (x0 + x1) / 2, y + d, z - 0.02, m, o));
   };
   // 鉢植え
-  K.plant = function (g, x, y, z, h, o) {
+  /* 実物をスキャンした鉢植えの3Dモデル（Poly Haven, CC0）。読めなければ下の簡易な形を使う */
+  const MODELS = {};
+  K.loadModels = function (base) {
+    if (!T.GLTFLoader) return Promise.resolve();
+    return Promise.all([['big', 'potted_plant_02'], ['small', 'potted_plant_04']].map(([k, f]) => new Promise(res => {
+      try {
+        new T.GLTFLoader().load(base + f + '.gltf', g => {
+          const root = g.scene, bb = new T.Box3();
+          root.traverse(o => {
+            if (/_ground$/.test(o.name)) o.visible = false;
+            if (o.isMesh) { o.material.clippingPlanes = [K.clip]; o.material.side = T.DoubleSide; o.castShadow = o.receiveShadow = true; }
+          });
+          root.updateMatrixWorld(true);
+          root.traverse(o => { if (o.isMesh && o.visible) bb.expandByObject(o); });
+          MODELS[k] = { root, h: bb.max.y - bb.min.y, y0: bb.min.y, cx: (bb.min.x + bb.max.x) / 2, cz: (bb.min.z + bb.max.z) / 2 };
+          res();
+        }, undefined, () => res());
+      } catch (e) { res(); }
+    })));
+  };
+  let plantN = 0;
+  function plantModel(g, x, y, z, h) {
+    const m = h >= 1 ? MODELS.big : MODELS.small;
+    if (!m) return false;
+    const q = m.root.clone(), k = Math.min(h / m.h, h >= 1 ? 1.9 : 3);
+    q.scale.setScalar(k);
+    q.rotation.y = (plantN++) * 2.1;
+    q.position.set(x, y - m.y0 * k, z);
+    g.add(q);
+    return true;
+  }
+  K.plant0 = function (g, x, y, z, h, o) {
     const r = (o && o.r) || 0.16;
     K.cyl(g, r, r * 1.6, x, y, z, 'tsuchi', { rt: r * 1.2, seg: 12 });
     K.cyl(g, 0.02, h * 0.55, x, y + r * 1.6, z, 'woodd', { seg: 6 });
@@ -412,6 +485,7 @@
       g.add(me);
     });
   };
+  K.plant = function (g, x, y, z, h, o) { if (!plantModel(g, x, y, z, h)) K.plant0(g, x, y, z, h, o); };
   K.lp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
   K.theme = t => K.themes.push(t);

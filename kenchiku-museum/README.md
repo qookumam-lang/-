@@ -46,4 +46,15 @@ js/app.js         視点操作・並べ方・断面・室内ウォーク
 
 ## 描画
 
-空の映り込み（環境光）、ACES トーンマッピング、操作が止まったときの SSAO＋FXAA の仕上げ描画を使う。後処理のスクリプトは jsDelivr の three@0.128.0/examples/js から読み込み、読めない場合は通常描画のまま動く。
+- three.js r170 と後処理・読み込み用の追加モジュールを `vendor/three-bundle.js` にまとめてある（CDN には依存しない）。
+  作り直すときは `tools/three-bundle-entry.js` を esbuild で束ねる:
+  `npm i three@0.170.0 three-gpu-pathtracer@0.0.23 three-mesh-bvh@0.7.8 esbuild && npx esbuild tools/three-bundle-entry.js --bundle --minify --format=iife --outfile=vendor/three-bundle.js`
+- 標準描画: 実写の全天球画像による環境光＋平行光の太陽、ACES トーンマッピング、操作が止まったときの GTAO＋SMAA。
+- 写実描画（実験・既定は切）: 操作が止まっている間、three-gpu-pathtracer で光の反射まで計算して描き込む。
+  試した範囲では収束に時間がかかり、標準描画より粗く見えることが多い。
+
+## 素材
+
+`assets/` の空（Crosswalk）、質感（plaster_grey_04, grey_roof_tiles_02, black_painted_planks, asphalt_02, wood_floor, white_plaster_02）、
+鉢植えの3Dモデル（potted_plant_02, potted_plant_04）は Poly Haven (https://polyhaven.com) の CC0 素材。
+読み込めない場合は手描きの模様と簡易な形に自動で切り替わる。

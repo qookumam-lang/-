@@ -4,7 +4,7 @@
   const stage = $('#stage'), cv = $('#cv');
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
-  const S = { mode: 'space', theme: K.themes[0].id, bid: K.list[0].id, roofOff: false, ctx: true, cut: 'off', cutv: 0.5, walk: false, floor: 0 };
+  const S = { mode: 'space', theme: K.themes[0].id, bid: K.list[0].id, roofOff: false, ctx: true, hq: false, cut: 'off', cutv: 0.5, walk: false, floor: 0 };
   const themeOf = id => K.themes.find(t => t.id === id);
   const inTheme = id => K.list.filter(b => b.theme === id);
   const code = d => 'ABCDE'[K.themes.findIndex(t => t.id === d.theme)] + String(inTheme(d.theme).indexOf(d) + 1).padStart(2, '0');
@@ -15,14 +15,14 @@
   R.shadowMap.enabled = true;
   R.shadowMap.type = T.PCFSoftShadowMap;
   R.localClippingEnabled = true;
-  R.outputEncoding = T.sRGBEncoding;
   R.toneMapping = T.ACESFilmicToneMapping;
-  R.toneMappingExposure = 0.74;
+  R.toneMappingExposure = 0.62;
   const scene = new T.Scene();
   const cam = new T.PerspectiveCamera(38, 1, 0.05, 6000);
   cam.rotation.order = 'YXZ';
-  scene.add(new T.HemisphereLight(0xe6ebf0, 0x8a8478, 0.22));
-  const sun = new T.DirectionalLight(0xffeccf, 2.9);
+  const fill = new T.HemisphereLight(0xdfe7f0, 0x9a948a, 0.55);   // 通常描画には照り返しがないので、陰を少し起こす
+  scene.add(fill);
+  const sun = new T.DirectionalLight(0xfff1dc, 5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.radius = 2.5;
@@ -41,42 +41,49 @@
   const person = K.person();
   scene.add(person);
 
-  /* ── 空（背景と映り込み・環境光に使う） ── */
-  const skyTex = (() => {
-    const c = document.createElement('canvas');
-    c.width = 1024; c.height = 512;
-    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0, '#3f6ea8'); g.addColorStop(0.3, '#7ea6d0'); g.addColorStop(0.47, '#cfdde8'); g.addColorStop(0.5, '#dfe3e2');
-    g.addColorStop(0.505, '#a9a69c'); g.addColorStop(1, '#8b887f');
-    x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
-    let a = 12345;
-    const r = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296);
-    for (let i = 0; i < 46; i++) {                       // 薄い雲
-      const px = r() * 1024, py = 40 + r() * 190, w = 60 + r() * 160, h = 8 + r() * 22, cg = x.createRadialGradient(px, py, 0, px, py, w);
-      cg.addColorStop(0, `rgba(255,255,255,${0.10 + r() * 0.16})`); cg.addColorStop(1, 'rgba(255,255,255,0)');
-      x.save(); x.translate(px, py); x.scale(1, h / w); x.translate(-px, -py); x.fillStyle = cg; x.fillRect(px - w, py - w, w * 2, w * 2); x.restore();
-    }
-    const sg = x.createRadialGradient(330, 150, 0, 330, 150, 150);   // 太陽のまわりの明るさ
-    sg.addColorStop(0, 'rgba(255,250,235,0.95)'); sg.addColorStop(0.08, 'rgba(255,246,225,0.5)'); sg.addColorStop(1, 'rgba(255,246,225,0)');
-    x.fillStyle = sg; x.fillRect(0, 0, 1024, 512);
-    const t = new T.CanvasTexture(c);
-    t.mapping = T.EquirectangularReflectionMapping;
-    t.encoding = T.sRGBEncoding;
-    return t;
-  })();
-  scene.background = skyTex;
-  try { const pm = new T.PMREMGenerator(R); scene.environment = pm.fromEquirectangular(skyTex).texture; pm.dispose(); } catch (e) { /* 環境光なしで続行 */ }
+  /* ── 空: 実写の全天球画像（Poly Haven "Crosswalk", CC0）を背景・映り込み・光源に使う ── */
+  const SUN = new T.Vector3(-0.55, 1, 0.7).normalize();      // 画像が読めないときの太陽の向き
+  let hasSky = false;
+  function loadSky(base) {
+    const hdr = new Promise(res => {
+      try {
+        new T.RGBELoader().setDataType(T.FloatType).load(base + 'sky_1k.hdr', t => {
+          t.mapping = T.EquirectangularReflectionMapping;
+          // いちばん明るい画素を太陽とみなし、影を落とす平行光の向きを合わせる
+          const d = t.image.data, w = t.image.width, h = t.image.height;
+          let best = 0, bi = 0;
+          for (let i = 0; i < w * h; i++) { const l = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]; if (l > best) { best = l; bi = i; } }
+          // 太陽そのものは平行光で受け持つ。画像側の極端に明るい画素は抑えて、空の光だけを残す（ざらつきが減る）
+          const CAP = 6;
+          for (let i = 0; i < w * h; i++) { const m = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); if (m > CAP) { const k = CAP / m; d[i * 4] *= k; d[i * 4 + 1] *= k; d[i * 4 + 2] *= k; } }
+          const u = ((bi % w) + 0.5) / w, v = 1 - (Math.floor(bi / w) + 0.5) / h, lat = (v - 0.5) * Math.PI, lon = (u - 0.5) * 2 * Math.PI;
+          SUN.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)).normalize();
+          scene.environment = t;
+          hasSky = true;
+          res();
+        }, undefined, () => res());
+      } catch (e) { res(); }
+    });
+    const bg = new Promise(res => {
+      new T.TextureLoader().load(base + 'sky.jpg', t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; scene.background = t; res(); }, undefined, () => res());
+    });
+    return Promise.all([hdr, bg]).then(() => {
+      if (!scene.background) scene.background = new T.Color(0xbfd3e6);
+      if (!hasSky) scene.add(new T.HemisphereLight(0xe6ebf0, 0x8a8478, 0.9));
+      scene.environmentIntensity = 1;
+    });
+  }
 
   let dark = false, dirty = true;
   function readTheme() {
     const cs = getComputedStyle(document.documentElement);
     const bg = new T.Color(cs.getPropertyValue('--stage').trim() || '#dfe5ea');
     dark = bg.getHSL({}).l < 0.4;
-    scene.fog = new T.Fog(new T.Color(0xcfd9e0).convertSRGBToLinear().getHex(), 100, 1000);
+    scene.fog = new T.Fog(0xcfd9e0, 100, 1000);
     const gc = new T.Color(themeOf(S.theme).ground);
     gc.lerp(new T.Color(0x77756f), 0.7);
-    groundMat.color.copy(gc).convertSRGBToLinear();
-    padMat.color.copy(gc).lerp(new T.Color(0xffffff), 0.25).convertSRGBToLinear();
+    groundMat.color.copy(gc);
+    padMat.color.copy(gc).lerp(new T.Color(0xffffff), 0.25);
     dirty = true;
   }
   new MutationObserver(readTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -109,7 +116,7 @@
     O.th = 0.65; O.ph = 1.12; O.max = O.r * 3.5;
     O.home = { t: center.clone(), r: O.r };
     O.rad = rad;
-    sun.position.copy(center).add(new T.Vector3(-0.55, 1, 0.7).multiplyScalar(rad * 2.2));
+    sun.position.copy(center).addScaledVector(SUN, rad * 3);
     sun.target.position.copy(center);
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -rad * 1.5; sc.right = sc.top = rad * 1.5;
@@ -145,6 +152,7 @@
     pads.add(p);
   }
   function show() {
+    ptScene = true;
     while (world.children.length) world.remove(world.children[0]);
     while (pads.children.length) { pads.children[0].geometry.dispose(); pads.remove(pads.children[0]); }
     anchors = [];
@@ -199,6 +207,7 @@
     dirty = true;
   }
   function applyVis() {
+    ptScene = true;
     const one = S.mode === 'one', hide = one && S.roofOff && !S.walk;
     world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = one && S.ctx; });
     const n = K.clip.normal, bb = curBB;
@@ -412,6 +421,8 @@
       (d.basis || []).forEach(p => bs.append(el('li', '', p)));
     }
     document.querySelectorAll('#roofseg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'off') === S.roofOff));
+    document.querySelectorAll('#hqseg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'on') === S.hq));
+    $('#hqbox').hidden = !pt;
     $('#ctxbox').hidden = !(one && model(d.id).userData.hasCtx);
     document.querySelectorAll('#ctxseg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'on') === S.ctx));
     document.querySelectorAll('#cutseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.cut));
@@ -422,6 +433,7 @@
   }
   $('#modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
   $('#roofseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.roofOff = b.dataset.v === 'off'; applyVis(); syncUI(); } });
+  $('#hqseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.hq = b.dataset.v === 'on'; dirty = true; syncUI(); } });
   $('#ctxseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.ctx = b.dataset.v === 'on'; applyVis(); syncUI(); } });
   $('#cutseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.cut = b.dataset.v; applyVis(); syncUI(); } });
   $('#cutv').addEventListener('input', e => { S.cutv = e.target.value / 100; applyVis(); });
@@ -443,40 +455,72 @@
     dirty = true;
   }).observe(stage);
 
-  /* ── 仕上げ描画: 操作が止まったら、隅の陰（SSAO）とアンチエイリアスをかけて描き直す ── */
-  let post = null, hqAt = 0;
+  /* ── 仕上げ描画: 操作が止まったら、光の経路を物理的に計算する描画（パストレーシング）を重ねていく。
+        使えない端末や断面表示中は、隅の陰（GTAO）をかけた通常描画にする ── */
+  const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+  const PTMAX = small ? 160 : 500, PTMIN = small ? 24 : 48;
+  let post = null, pt = null, dn = null, ptScene = true, ptOn = false, hqAt = 0;
   function initPost() {
-    if (!T.EffectComposer || !T.SSAOPass || !T.ShaderPass || !T.FXAAShader) return;
     try {
-      const w = stage.clientWidth || 300, h = stage.clientHeight || 300;
-      const comp = new T.EffectComposer(R), ao = new T.SSAOPass(scene, cam, w, h);
-      ao.kernelSize = 24;
-      const dt = ao.beautyRenderTarget.depthTexture;      // 既定の16bit深度では遠近の幅に足りず、全体に灰色のむらが出る
-      dt.format = T.DepthFormat; dt.type = T.UnsignedIntType;
-      ao.beautyRenderTarget.texture.encoding = T.sRGBEncoding;
-      ao.normalMaterial.side = T.DoubleSide;
-      ao.normalMaterial.clippingPlanes = [K.clip];
-      const hide0 = ao.overrideVisibility.bind(ao);
-      ao.overrideVisibility = function () { hide0(); scene.traverse(o => { if (o.isMesh && o.material.transparent) o.visible = false; }); };
-      const fx = new T.ShaderPass(T.FXAAShader);
-      comp.addPass(ao); comp.addPass(fx);
-      post = { comp, ao, fx };
+      const comp = new T.EffectComposer(R), ao = new T.GTAOPass(scene, cam, 4, 4);
+      comp.addPass(new T.RenderPass(scene, cam));
+      ao.output = T.GTAOPass.OUTPUT.Default;
+      ao.blendIntensity = 0.9;
+      comp.addPass(ao); comp.addPass(new T.OutputPass()); comp.addPass(new T.SMAAPass(4, 4));
+      post = { comp, ao };
       sizePost();
     } catch (e) { post = null; }
+    try {
+      if (!R.capabilities.isWebGL2 || !T.WebGLPathTracer) throw 0;
+      pt = new T.WebGLPathTracer(R);
+      pt.bounces = 5;
+      pt.filteredGlossyFactor = 0.5;
+      pt.tiles.set(small ? 3 : 2, small ? 3 : 2);
+      pt.renderScale = small ? 0.6 : 1;
+      pt.renderDelay = 0; pt.renderToCanvas = false;
+      dn = new T.FullScreenQuad(new T.DenoiseMaterial());
+      pt.dynamicLowRes = false;
+      pt.rasterizeScene = false;
+      pt.textureSize.set(1024, 1024);
+    } catch (e) { pt = null; }
   }
   function sizePost() {
     if (!post) return;
-    const w = stage.clientWidth, h = stage.clientHeight, pr = R.getPixelRatio();
-    post.comp.setPixelRatio(pr);
-    post.comp.setSize(w, h);
-    post.fx.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+    post.comp.setPixelRatio(R.getPixelRatio());
+    post.comp.setSize(stage.clientWidth, stage.clientHeight);
   }
   function renderHQ() {
-    const span = cam.far - cam.near, k = S.walk ? 1 : Math.min(6, Math.max(1, (O.rad || 8) / 9));
-    post.ao.kernelRadius = 0.55 * k;
-    post.ao.minDistance = (0.012 * k) / span;
-    post.ao.maxDistance = (0.7 * k) / span;
+    const k = S.walk ? 1 : Math.min(6, Math.max(1, (O.rad || 8) / 9));
+    post.ao.updateGtaoMaterial({ radius: 0.5 * k, distanceExponent: 1, thickness: 1, scale: 1, samples: 16 });
     try { post.comp.render(); } catch (e) { post = null; R.setRenderTarget(null); R.render(scene, cam); }
+  }
+  const ptStat = $('#ptstat');
+  function ptStart() {
+    try {
+      const fog = scene.fog;
+      scene.fog = null; fill.visible = false;
+      const lamps = [];                                     // 外から眺めるときは室内の電球を光源から外す（ざらつきが減る）
+      if (!S.walk) scene.traverse(o => { if (o.isPointLight && o.visible) { o.visible = false; lamps.push(o); } });
+      if (ptScene) { pt.setScene(scene, cam); ptScene = false; } else { pt.updateCamera(); pt.updateLights(); }
+      lamps.forEach(o => { o.visible = true; });
+      scene.fog = fog; fill.visible = true;
+      pt.reset();
+      ptOn = true;
+    } catch (e) { pt = null; ptOn = false; fill.visible = true; if (post) renderHQ(); }
+  }
+  function ptStep() {
+    try {
+      pt.renderSample();
+      if (pt.samples >= PTMIN) {                              // ある程度たまってから、ノイズを均して画面に出す（サンプルが増えるほど均しを弱める）
+        const m = dn.material, k = Math.min(1, pt.samples / PTMAX);
+        m.map = pt.target.texture;
+        m.sigma = 4 - 2.5 * k; m.kSigma = 1; m.threshold = 0.12 - 0.09 * k;
+        R.setRenderTarget(null);
+        dn.render(R);
+      }
+    } catch (e) { pt = null; ptOn = false; dirty = true; return; }
+    if (ptStat) { ptStat.hidden = false; ptStat.textContent = pt.samples >= PTMAX ? '写実描画 完了' : '写実描画 ' + Math.floor((pt.samples / PTMAX) * 100) + '%'; }
+    if (pt.samples >= PTMAX) ptOn = false;
   }
 
   let last = performance.now();
@@ -489,8 +533,13 @@
       placeCam();
       R.render(scene, cam);
       if (S.mode === 'space') moveLabels();
-      hqAt = now + 220;
-    } else if (post && hqAt && now > hqAt && !ptr.size) { hqAt = 0; renderHQ(); }
+      hqAt = now + 350; ptOn = false;
+      if (ptStat) ptStat.hidden = true;
+    } else if (ptOn) ptStep();
+    else if (hqAt && now > hqAt && !ptr.size) {
+      hqAt = 0;
+      if (pt && S.hq && S.cut === 'off') ptStart(); else if (post) renderHQ();
+    }
     requestAnimationFrame(tick);
   }
 
@@ -503,9 +552,11 @@
     initPost();
     readTheme(); show(); syncUI();
     requestAnimationFrame(tick);
+    window.__app.ready = true;
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
-  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
-  window.__app = { S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor };
+  window.__app = { S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/models/'), loadSky('assets/')]).then(() => start(saved));
+  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();

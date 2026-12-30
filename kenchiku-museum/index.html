@@ -90,6 +90,9 @@ h2{font-size:11px;letter-spacing:.12em;color:var(--mute);font-weight:700;margin:
 #info #i-name{color:#14181d}
 #info #i-dims{color:#3d434b}
 #info{text-shadow:0 0 5px rgba(255,255,255,.95),0 0 12px rgba(255,255,255,.8)}
+#ptstat{position:absolute;right:12px;bottom:12px;font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(20,24,29,.62);color:#fff;pointer-events:none;letter-spacing:.04em}
+.walking #ptstat{bottom:auto;top:52px}
+.hint{margin:6px 0 0;font-size:11.5px;color:var(--mute);line-height:1.6}
 h2.sub{margin-top:16px}
 #basis{margin:0;padding-left:1.2em;font-size:12.5px;color:var(--mute);display:grid;gap:5px;max-width:40em}
 .badge{display:inline-block;font-family:var(--body);font-size:10.5px;font-weight:700;letter-spacing:.06em;padding:1px 7px;border-radius:3px;background:var(--accent);color:var(--accent-ink);vertical-align:middle;margin-left:8px}
@@ -100,7 +103,8 @@ h2.sub{margin-top:16px}
 <div id="app">
   <div id="stage">
     <canvas id="cv" aria-label="建築模型の3D表示。ドラッグで回転、ピンチやホイールで拡大縮小"></canvas>
-    <div id="labels"></div>
+    <div id="ptstat" hidden></div>
+      <div id="labels"></div>
     <div id="modes" role="group" aria-label="表示の切り替え">
       <button type="button" data-m="one">一棟</button>
       <button type="button" data-m="space">テーマ空間</button>
@@ -136,6 +140,14 @@ h2.sub{margin-top:16px}
     <p id="spacehint" class="note">テーマ空間では、建物を同じ縮尺で並べています。建物か名札を押すと、一棟ずつ見て中に入れます。</p>
 
     <section id="tools">
+      <div id="hqbox" hidden>
+        <h2>描画</h2>
+        <div id="hqseg" class="seg" role="group" aria-label="描画">
+          <button type="button" data-v="off">標準</button>
+          <button type="button" data-v="on">写実（実験）</button>
+        </div>
+        <p class="hint">「写実」は、操作を止めている間に光の反射まで計算して少しずつ描き込みます。仕上がるまで数十秒かかり、端末によっては重くなります。断面表示中は使えません。</p>
+      </div>
       <div id="ctxbox" hidden>
         <h2>まわりの街並み</h2>
         <div id="ctxseg" class="seg" role="group" aria-label="まわりの街並み">
@@ -179,18 +191,11 @@ h2.sub{margin-top:16px}
       </div>
     </section>
 
-    <p class="note">「作り込み」の印がない建物は、特徴がつかめる程度に簡略化した概略モデルです。寸法や細部は実物と一致しません。年代・数値は受験前に教科書や過去問で確かめてください。</p>
+    <p class="note">空・打放しコンクリート・瓦・板壁・舗装・鉢植えには、Poly Haven が公開している実物スキャン素材（CC0）を使っています。「作り込み」の印がない建物は、特徴がつかめる程度に簡略化した概略モデルです。寸法や細部は実物と一致しません。年代・数値は受験前に教科書や過去問で確かめてください。</p>
   </aside>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/SSAOShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/SimplexNoise.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/SSAOPass.js"></script>
+<script src="vendor/three-bundle.js"></script>
 <script src="js/kit.js"></script>
 <script src="js/buildings.js"></script>
 <script src="js/jhouse/sumiyoshi.js"></script>
