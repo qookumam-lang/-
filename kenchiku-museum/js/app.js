@@ -95,6 +95,7 @@
 
   /* ── 模型の生成（1度つくったら使い回す） ── */
   const built = new Map();
+  const PL = {};
   function model(id) {
     if (!built.has(id)) {
       const g = new T.Group(), bb = new T.Box3(), all = new T.Box3();
@@ -108,13 +109,18 @@
       const lim = bb.clone().expandByVector(new T.Vector3(6, 0, 6)), ob = new T.Box3();
       full.copy(all);
       g.traverse(o => { if (!o.isMesh || !o.userData.ctx) return; if (o.parent.userData.isTree) { const tp = o.parent.getWorldPosition(new T.Vector3()); o.userData.near = tp.x >= lim.min.x && tp.x <= lim.max.x && tp.z >= lim.min.z && tp.z <= lim.max.z; return; } ob.setFromObject(o); o.userData.near = ob.min.x >= lim.min.x && ob.max.x <= lim.max.x && ob.min.z >= lim.min.z && ob.max.z <= lim.max.z && ob.max.y <= bb.max.y * 1.15 + 1; if (o.userData.near) full.union(ob); });
+      const pd = K.byId[id].plateau;                 // 実在の街並み（PLATEAU）。読めていれば足し、まだなら読んでから作り直す
+      if (pd) {
+        if (PL[pd.key]) { const c = PL[pd.key].clone(); c.position.z = pd.z || 0; c.traverse(o => { if (o.isMesh) { o.userData.ctx = 1; o.userData.near = 1; o.castShadow = o.receiveShadow = true; if (o.material.metalness) { o.material.metalness = 0; o.material.roughness = 0.95; } } }); g.add(c); g.updateMatrixWorld(true); g.userData.hasCtx = 1; }
+        else if (PL[pd.key] !== 0) { PL[pd.key] = 0; got('assets/', pd.key + '.js', pd.key).then(d => gltf(d)).then(r => { PL[pd.key] = r.scene; built.delete(id); const L = TOWN.lots && TOWN.lots.find(l => l.id === id); if (S.mode === 'town') { if (L && L.g) { drop(L); } } else if (S.bid === id || S.mode === 'space') show(); }).catch(() => { /* 読めなければ本館だけ */ }); }
+      }
       const wide = new T.Box3();
       g.traverse(o => { if (o.isMesh && !o.userData.far) wide.expandByObject(o); });
       g.userData.wide = wide;
       g.userData.lights = [];
       g.traverse(o => { if (o.isPointLight) g.userData.lights.push(o); });
       g.userData.full = full;
-      batch(g, bb, !!K.byId[id].solid);
+      batch(g, bb, true);
       g.userData.bb = bb;
       g.userData.all = all;
       built.set(id, g);
@@ -227,6 +233,7 @@
     if (TOWN.live) { TOWN.pos = [W.x, W.y, W.z]; TOWN.live = false; cols = null; }
     const town = S.mode === 'town';
     stage.classList.toggle('town', town);
+    fill.intensity = town ? 0.95 : 0.55;           // 街では建物の陰になる面が多いので、陰を明るめに起こす
     document.body.classList.toggle('townfull', town); if (!town) document.body.classList.remove('sheet');
     hero.visible = town;
     if (town) scene.add(TOWN.g); else { scene.remove(TOWN.g); built.forEach(g => { g.visible = true; g.userData.lights.forEach(l => { l.visible = true; }); }); }
@@ -399,7 +406,7 @@
   }
   /* 「作り込み」の建物では人として歩く: 床に足がつき、段差（35cmまで）は登れ、壁・ガラス・家具は抜けられない。扉は通れる */
   const RC = new T.Raycaster(), rv1 = new T.Vector3(), rv2 = new T.Vector3();
-  const BODY = 0.2, STEP = 0.35;
+  const BODY = 0.2, STEP0 = 0.35; let STEP = STEP0;
   let cols = null, doors = [];
   function solidOn() {
     const d = K.byId[S.bid];
@@ -422,11 +429,12 @@
       const l = Math.abs(dx + dz) + BODY, sx = Math.sign(dx), sz = Math.sign(dz);
       const m = Math.abs(dx + dz);                // ひざの高さは短く探る（階段の次の次の段を壁と見なさないため）
       if (probe(W.x, W.y + STEP + 0.07, W.z, sx, 0, sz, m + 0.12)) return;
-      for (const h of [0.95, 1.5]) if (probe(W.x, W.y + h, W.z, sx, 0, sz, l)) return;
+      for (const h of [Math.max(0.95, STEP + 0.2), Math.max(1.5, STEP + 0.4)]) if (probe(W.x, W.y + h, W.z, sx, 0, sz, l)) return;
     }
     W.x = nx; W.z = nz;
   }
   function stepWalk(dt) {
+    STEP = STEP0;
     let mx = joy.x, mz = joy.y;
     if (keys.KeyW || keys.ArrowUp) mz -= 1;
     if (keys.KeyS || keys.ArrowDown) mz += 1;
@@ -962,8 +970,9 @@
     const L = lotAt(W.x, W.z);
     let gy = 0;
     TOWN.act = L;
-    if (L && L.solid && L.g) {
+    if (L && L.g) {
       cols = L.cols; doors = L.doors;
+      STEP = L.solid ? STEP0 : 1.25;                // 概略モデルは基壇に段が無いので、高い段差も上がれるようにする
       const ox = W.x - L.px, oz = W.z - L.pz;
       W.x = L.cs * ox - L.sn * oz; W.z = L.sn * ox + L.cs * oz;
       slide(L.cs * dx - L.sn * dz, 0); slide(0, L.sn * dx + L.cs * dz);
@@ -974,7 +983,7 @@
       const nx = W.x, nz = W.z;
       W.x = L.px + nx * L.cs + nz * L.sn; W.z = L.pz - nx * L.sn + nz * L.cs;
     } else {
-      cols = null; TOWN.indoor = false;
+      STEP = STEP0; cols = null; TOWN.indoor = false;
       const hit = (x, z) => TOWN.blocks.some(B => x > B[0] - 0.3 && x < B[1] + 0.3 && z > B[2] - 0.3 && z < B[3] + 0.3);
       const B = TOWN.bounds;
       if (!hit(W.x + dx, W.z)) W.x = Math.max(B[0], Math.min(B[1], W.x + dx));
@@ -1028,7 +1037,7 @@
   function townCam() {
     const L = TOWN.act, hy = W.y + 1.5, cp = Math.cos(TP.pitch), ex = Math.sin(TP.yaw) * cp, ey = Math.sin(TP.pitch), ez = Math.cos(TP.yaw) * cp;
     let want = TOWN.indoor ? Math.min(TP.dist, 2.8) : TP.dist;
-    if (L && L.solid && L.g && cols) { const h = probe(TOWN.lx, hy, TOWN.lz, L.cs * ex - L.sn * ez, ey, L.sn * ex + L.cs * ez, want + 0.3); if (h) want = Math.max(0, h.distance - 0.3); }
+    if (L && L.g && cols) { const h = probe(TOWN.lx, hy, TOWN.lz, L.cs * ex - L.sn * ez, ey, L.sn * ex + L.cs * ez, want + 0.3); if (h) want = Math.max(0, h.distance - 0.3); }
     TP.d += (want - TP.d) * (want < TP.d ? 1 : 0.12);
     const fp = TP.d < 0.9;                          // 壁が近い室内では、自分の目線に切り替わる
     hero.visible = !fp;
@@ -1069,10 +1078,16 @@
   $('#mini').addEventListener('click', e => e.currentTarget.classList.toggle('big'));
   $('#tlook').addEventListener('click', () => { if (TOWN.near) open(TOWN.near.id); });
 
+  let fpsN = 0, fpsT = 0, fpsL = performance.now();
   function tick(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (S.mode === 'town') { stepTown(dt); dirty = true; } else if (S.walk && stepWalk(dt)) dirty = true;
+    if (S.mode === 'town') {
+      stepTown(dt); dirty = true;
+      // 重い端末では、こま落ちが続いたら描く細かさ（解像度）だけを段階的に下げる
+      fpsN++; fpsT += Math.min(250, now - fpsL); fpsL = now;
+      if (fpsT > 2500) { const ms = fpsT / fpsN, pr = R.getPixelRatio(); fpsN = fpsT = 0; if (ms > 40 && pr > 0.8 && !TOWN.pend) { R.setPixelRatio(Math.max(0.75, pr - 0.25)); if (ms > 60 && sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } } }
+    } else if (S.walk && stepWalk(dt)) dirty = true;
     if (dirty) {
       dirty = false;
       placeCam();
