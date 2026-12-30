@@ -698,7 +698,7 @@
   let last = performance.now();
 
   /* ══ 街を歩く: 23棟を一つの街に置き、分身の人物を後ろから見ながら歩いて回る ══ */
-  const TOWN = { built: false, g: new T.Group(), lots: [], blocks: [], roads: [], npcs: [], found: new Set(), got: new Set(), stars: new Set(), items: [], pos: [3, 0, 16], live: false, vy: 0, air: false, indoor: false, ph: 0 };
+  const TOWN = { built: false, g: new T.Group(), lots: [], blocks: [], roads: [], npcs: [], found: new Set(), got: new Set(), stars: new Set(), homeR: [-58, -38, 8, 24], hm: { size: 0, roof: 0, wall: 0, win: 0, garden: 0, garage: 0 }, own: new Set(), bought: new Set(), yen: 0, items: [], pos: [3, 0, 16], live: false, vy: 0, air: false, indoor: false, ph: 0 };
   const TP = { yaw: 0, pitch: 0.2, dist: 6, d: 6 };
 
   /* ── 街の時刻と季節: 昼・夕・夜で空と光と灯りを替え、季節で木の色と舞うもの（花びら・落ち葉・雪）を替える ── */
@@ -827,9 +827,11 @@
   const RANK = ['見学者', '建築学生', '製図係', '現場見習い', '二級建築士', '設計担当', '主任設計者', '一級建築士', '巨匠'];
   const lvOf = e => Math.min(RANK.length, Math.floor(Math.sqrt(e / 40)) + 1);
   function pop(t, cls) { const e = document.createElement('span'); e.textContent = t; if (cls) e.className = cls; e.style.marginLeft = ((Math.random() - 0.5) * 60) + 'px'; $('#pop').appendChild(e); setTimeout(() => e.remove(), cls ? 2300 : 1050); }
-  function lvHud() { const e = TOWN.exp || 0, l = lvOf(e), a = 40 * (l - 1) * (l - 1), b2 = 40 * l * l; $('#t-lv b').textContent = `Lv${l} ${RANK[l - 1]}`; $('#t-lv s').style.width = (l >= RANK.length ? 100 : Math.round(100 * (e - a) / (b2 - a))) + '%'; }
-  function gain(n, tag) {
-    const l0 = lvOf(TOWN.exp || 0); TOWN.exp = (TOWN.exp || 0) + n; pop('+' + n + (tag ? ' ' + tag : ''));
+  function lvHud() { const e = TOWN.exp || 0, l = lvOf(e), a = 40 * (l - 1) * (l - 1), b2 = 40 * l * l; $('#t-lv b').textContent = `Lv${l} ${RANK[l - 1]}　¥${(TOWN.yen || 0).toLocaleString()}`; $('#t-lv s').style.width = (l >= RANK.length ? 100 : Math.round(100 * (e - a) / (b2 - a))) + '%'; }
+  function gain(n, tag, yen) {
+    if (TOWN.fx2 > performance.now()) n *= 2;                 // 珈琲の効き目: 経験値2倍
+    if (yen) TOWN.yen = (TOWN.yen || 0) + yen;
+    const l0 = lvOf(TOWN.exp || 0); TOWN.exp = (TOWN.exp || 0) + n; pop('+' + n + (tag ? ' ' + tag : '') + (yen ? '　¥' + yen : ''));
     const l1 = lvOf(TOWN.exp);
     if (l1 > l0) setTimeout(() => { sfx('lv'); pop(`レベルアップ！ Lv${l1} ${RANK[l1 - 1]}`, 'lv'); }, 500);
     lvHud(); saveTown();
@@ -837,6 +839,8 @@
   /* 話す・乗る: いちばん近い相手に合わせて、緑のボタンの中身が変わる */
   function actTarget() {
     if (TOWN.drive) return { k: 'out', t: '車を降りる' };
+    if (TOWN.shops && TOWN.shops.some(B => W.x > B[0] && W.x < B[1] && W.z > B[2] && W.z < B[3])) return { k: 'shop', t: '買い物をする' };
+    { const H = TOWN.homeR; if (H && W.x > H[0] - 4 && W.x < H[1] + 4 && W.z > H[2] - 5 && W.z < H[3] + 4) return { k: 'home', t: TOWN.hm.size ? '我が家を作り変える' : '家を建てる' }; }
     let best = null, bd = 3.6;
     (TOWN.rides || []).forEach(c => { const d = Math.hypot(c.x - W.x, c.z - W.z); if (d < bd) { bd = d; best = { k: 'car', c, t: '車に乗る' }; } });
     if (best) return best;
@@ -853,6 +857,8 @@
   function act() {
     const a = actTarget();
     if (!a) return;
+    if (a.k === 'shop') { store(); return; }
+    if (a.k === 'home') { homeMenu(); return; }
     if (a.k === 'car') { TOWN.drive = a.c; a.c.v = 0; sfx('door'); engine(true); toast('丸を前に倒すと走る・左右で曲がる。道路の上を走れます'); }
     else if (a.k === 'out') {
       const c = TOWN.drive, sn = Math.sin(c.h), cs = Math.cos(c.h); TOWN.drive = null; engine(false); sfx('door');
@@ -873,8 +879,68 @@
     actHud();
   }
   function actHud() { const a = S.mode === 'town' ? actTarget() : null, e = $('#act'); e.hidden = !a; if (a) e.textContent = a.t; }
+  /* お金: 歩いて見つけて稼ぎ、店で使う。買った物には効き目があり、全品そろえる楽しみもある */
+  const GOODS = [['おにぎり（鮭）', 150, '経験値 +20', () => gain(20, 'ごちそうさま')], ['お茶 500ml', 160, '90秒 足が速くなる', () => { TOWN.fxRun = performance.now() + 90000; }], ['缶珈琲', 130, '90秒 経験値が2倍', () => { TOWN.fx2 = performance.now() + 90000; }], ['アイス（ソーダ）', 180, '90秒 三段ジャンプ', () => { TOWN.fxJump = performance.now() + 90000; }], ['たまごサンド', 280, '経験値 +40', () => gain(40, 'ごちそうさま')], ['カップ麺', 220, '経験値 +30', () => gain(30, 'ごちそうさま')], ['幕の内弁当', 550, '経験値 +90', () => gain(90, 'ごちそうさま')], ['メロンパン', 140, '経験値 +18', () => gain(18, 'ごちそうさま')], ['牛乳 1L', 240, '120秒 高く跳べる', () => { TOWN.fxHigh = performance.now() + 120000; }], ['週刊けんちく', 700, '未発見の建物を1つ地図に出す', () => { const un = TOWN.lots.filter(L => !TOWN.found.has(L.id) && !L.hint); if (un.length) { const L = un[Math.floor(Math.random() * un.length)]; L.hint = 1; toast(`特集は「${K.byId[L.id].name}」。地図に印が付いた`, 1); } else gain(60, '読破'); }]];
+  function store() {
+    const box = $('#book-l'); box.innerHTML = ''; $('#book-h b').textContent = 'まちかどマート';
+    GOODS.forEach((g, i) => { const bt = document.createElement('button'); bt.type = 'button'; bt.innerHTML = `<b></b><span></span><u>¥${g[1]}${TOWN.bought.has(i) ? '　✓' : ''}</u>`; bt.firstChild.textContent = g[0]; bt.children[1].textContent = g[2]; if (TOWN.yen < g[1]) bt.className = 'no';
+      bt.addEventListener('click', () => { if (TOWN.yen < g[1]) { sfx('ng'); toast('お金が足りない。街でかけらや見どころを集めよう'); return; } TOWN.yen -= g[1]; const first = !TOWN.bought.has(i); TOWN.bought.add(i); sfx('ok'); pop('−¥' + g[1]); g[3](); if (first && TOWN.bought.size === GOODS.length) setTimeout(() => gain(200, '全品制覇'), 900); lvHud(); saveTown(); store(); });
+      box.appendChild(bt); });
+    $('#book-s').textContent = `所持金 ¥${(TOWN.yen || 0).toLocaleString()}　買った品 ${TOWN.bought.size}/${GOODS.length}`;
+    $('#book').hidden = false;
+  }
+  /* 自分の家: 稼いだお金で、規模・屋根・外壁・窓・庭・車庫を好きに選んで作り変える。一度買った仕様は、いつでも無料で切り替えられる */
+  const HM = {
+    size: ['規模', [['売地', 0], ['小屋', 500], ['平屋', 2000], ['二階建て', 4500], ['邸宅', 12000]]],
+    roof: ['屋根', [['切妻・瓦', 0], ['切妻・スレート', 600], ['片流れ・金属', 700], ['陸屋根', 800]]],
+    wall: ['外壁', [['白い塗り壁', 0], ['板張り', 400], ['黒い板張り', 700], ['煉瓦', 900], ['コンクリート打放し', 1200]]],
+    win: ['窓', [['小窓', 0], ['大きな窓', 1000], ['全面ガラス', 2500]]],
+    garden: ['庭', [['土のまま', 0], ['芝と生垣・門', 1500], ['石灯籠と木', 2500], ['プール', 5000]]],
+    garage: ['車庫', [['なし', 0], ['カーポート', 2000], ['車つき（紺）', 4500], ['車つき（赤）', 4500]]],
+  };
+  function homeMenu() {
+    const box = $('#book-l'); box.innerHTML = ''; $('#book-h b').textContent = '我が家';
+    Object.keys(HM).forEach(key => { const hd = document.createElement('div'); hd.textContent = HM[key][0]; hd.style.cssText = 'grid-column:1/-1;font-weight:700;font-size:12.5px;color:#b88400;margin-top:4px'; box.appendChild(hd);
+      HM[key][1].forEach((o, i) => { const id = key + i, have = !o[1] || TOWN.own.has(id), on = TOWN.hm[key] === i, bt = document.createElement('button'); bt.type = 'button'; bt.innerHTML = '<b></b><u></u>'; bt.firstChild.textContent = (on ? '● ' : '') + o[0]; bt.lastChild.textContent = on ? '選択中' : have ? '持っている（切り替え）' : '¥' + o[1].toLocaleString(); if (!have && TOWN.yen < o[1]) bt.className = 'no'; if (on) bt.style.outline = '2px solid #e0a100';
+        bt.addEventListener('click', () => { if (on) return; if (!have) { if (TOWN.yen < o[1]) { sfx('ng'); toast(`あと ¥${(o[1] - TOWN.yen).toLocaleString()} 足りない。建物を見つけたり見どころを回ると貯まる`); return; } TOWN.yen -= o[1]; TOWN.own.add(id); pop('−¥' + o[1].toLocaleString()); gain(Math.round(o[1] / 40), '我が家'); sfx('lv'); } else sfx('ok'); TOWN.hm[key] = i; buildHome(); lvHud(); saveTown(); homeMenu(); });
+        box.appendChild(bt); }); });
+    $('#book-s').textContent = `所持金 ¥${(TOWN.yen || 0).toLocaleString()}　選ぶとすぐ建て替わります`;
+    $('#book').hidden = false;
+  }
+  function buildHome() {
+    const H = TOWN.homeR, M = TOWN.hm, b = K.box, cyl = K.cyl, cx = (H[0] + H[1]) / 2, cz = (H[2] + H[3]) / 2;
+    if (TOWN.homeG) TOWN.g.remove(TOWN.homeG);
+    const g = (TOWN.homeG = new T.Group()), q = new T.Group(); g.userData.keep = 1; g.position.set(cx, 0, cz); g.rotation.y = Math.PI; g.add(q);
+    const S = [[0, 0, 0, 0], [3.4, 3.0, 2.3, 1], [8.4, 5.8, 2.7, 1], [8.6, 7, 5.6, 2], [13.5, 8, 6.2, 2]][M.size], w = S[0], d = S[1], h = S[2], fl = S[3], bz = -1.5, f = bz + d / 2;
+    const WM = ['white', 'boards', 'blackst', 'brick', 'concF'][M.wall], glass = (x, y, z, gw, gh, side) => { const m = side ? b(q, 0.06, gh, gw, x, y, z, 'blackst') : b(q, gw, gh, 0.06, x, y, z, 'blackst'); m.material = FX.winA; if (side) b(q, 0.1, 0.06, gw + 0.14, x, y - 0.06, z, 'white'); else b(q, gw + 0.14, 0.06, 0.1, x, y - 0.06, z, 'white'); };
+    b(q, 19, 0.05, 15, 0, 0.02, 0, M.garden ? 'grass' : 'tsuchi');
+    if (!M.size) { [[-9, -7], [9, -7], [-9, 7], [9, 7], [0, 7], [0, -7], [-9, 0], [9, 0]].forEach(p => cyl(q, 0.04, 0.9, p[0], 0, p[1], 'wood', { seg: 6 })); [[0, 7, 18, 0.03], [0, -7, 18, 0.03], [-9, 0, 0.03, 14], [9, 0, 0.03, 14]].forEach(r2 => b(q, r2[2], 0.03, r2[3], r2[0], 0.7, r2[1], 'yellow')); cyl(q, 0.05, 1.6, 3, 0, 6, 'wood', { seg: 6 }); b(q, 1.4, 0.8, 0.06, 3, 1.3, 6, 'white'); b(q, 1.0, 0.25, 0.07, 3, 1.75, 6, 'red'); }
+    else {
+      b(q, w + 0.3, 0.25, d + 0.3, 0, 0, bz, 'concd'); b(q, w, h, d, 0, 0.25, bz, WM);
+      const top = h + 0.25;
+      if (M.roof < 2) K.roof(q, w + 1.2, d + 1.2, Math.max(0.9, w * 0.2), 0, top, bz, M.roof ? 'slate' : 'kawara', { roof: 0 });
+      else if (M.roof === 2) { b(q, w + 1.0, 0.14, d + 1.4, 0, top + d * 0.09, bz, 'roofsteel', { rx: 0.17 }); b(q, w, d * 0.17, 0.1, 0, top, bz - d / 2 + 0.05, WM); }
+      else { b(q, w + 0.5, 0.3, d + 0.5, 0, top, bz, 'white'); b(q, w - 0.6, 0.06, d - 0.6, 0, top + 0.3, bz, 'grey'); }
+      const dx = w > 5 ? -w / 2 + 1.4 : -0.7; b(q, 0.95, 2.05, 0.08, dx, 0.25, f + 0.03, M.wall === 2 ? 'oak' : 'oakd'); b(q, 0.05, 0.12, 0.05, dx + 0.32, 1.25, f + 0.09, 'stainless'); b(q, 1.5, 0.12, 1.0, dx, 0.1, f + 0.5, 'stone'); b(q, 1.8, 0.08, 1.1, dx, 2.45, f + 0.5, 'white');
+      for (let k = 0; k < fl; k++) { const y = 0.25 + k * (h / fl), span = w - (k ? 0.8 : dx + w / 2 + 1.2), c0 = k ? 0 : (dx + 0.8 + w / 2) / 2;
+        if (M.win === 0) { const n = Math.max(1, Math.floor(span / 2.2)); for (let i = 0; i < n; i++) glass(c0 - span / 2 + (i + 0.5) * span / n, y + 0.95, f + 0.03, 1.1, 1.0); }
+        else if (M.win === 1) glass(c0, y + 0.5, f + 0.03, Math.max(1.2, span - 0.8), 1.7);
+        else glass(c0, y + 0.12, f + 0.03, Math.max(1.2, span - 0.3), h / fl - 0.4);
+        if (w > 5) [-1, 1].forEach(e => glass(e * (w / 2 + 0.03), y + 0.95, bz, M.win ? 2.6 : 1.3, M.win === 2 ? 1.6 : 1.1, 1));
+        if (k) { b(q, span * 0.7, 0.1, 1.1, c0, y - 0.05, f + 0.55, 'concd'); b(q, span * 0.7, 0.9, 0.04, c0, y + 0.05, f + 1.08, 'glass'); } }
+      if (M.size === 2) { b(q, w, 0.08, 1.1, 0, 0.3, f + 0.6, 'woodf'); }
+    }
+    if (M.garden) { [[-9.3, 0, 0.5, 15], [9.3, 0, 0.5, 15], [0, -7.3, 19, 0.5]].forEach(r2 => b(q, r2[2], 1.2, r2[3], r2[0], 0, r2[1], 'leaf')); [[-6.6, 7.3, 5.2], [5.6, 7.3, 7]].forEach(r2 => b(q, r2[2], 1.2, 0.5, r2[0], 0, r2[1], 'leaf')); [-3.6, 1.8].forEach(x => { b(q, 0.35, 1.6, 0.35, x, 0, 7.3, 'granite'); b(q, 0.12, 0.12, 0.12, x, 1.6, 7.3, 'shojip'); }); b(q, 1.3, 0.03, 4, -0.9, 0.05, 5.2, 'stonefloor'); }
+    if (M.garden >= 2) { if (K.props.toro) K.props.toro(q, -7.2, 5, 0); try { K.tree(q, -6.5, 2.5, { h: 5.5, lite: 1 }); } catch (e) { /* 木を置けない版 */ } [[-5, 5.6], [-4.3, 4.6], [-5.6, 4.4]].forEach(p => b(q, 0.6, 0.25, 0.5, p[0], 0, p[1], 'rock')); }
+    if (M.garden === 3) { b(q, 6.6, 0.12, 3.6, 3.4, 0.02, 4.9, 'stonefloor'); b(q, 5.6, 0.1, 2.6, 3.4, 0.09, 4.9, 'water'); [2.2, 3.4].forEach(x => b(q, 0.7, 0.3, 1.9, x, 0.14, 2.7, 'white')); }
+    if (M.garage) { const gx = 7.3, gz = -2; [[-1.6, -2.8], [1.6, -2.8], [-1.6, 2.8], [1.6, 2.8]].forEach(p => cyl(q, 0.06, 2.4, gx + p[0], 0, gz + p[1], 'dsteel', { seg: 6 })); b(q, 3.8, 0.08, 6.2, gx, 2.4, gz, 'roofsteel'); b(q, 3.6, 0.04, 6, gx, 0.03, gz, 'conc'); if (M.garage > 1) K.props.car(q, gx, gz, 0, { col: M.garage === 2 ? 'navy' : 'red', type: 'sedan' }); }
+    K.bake(q); q.updateMatrixWorld(true); batch(q, new T.Box3(new T.Vector3(-99, -99, -99), new T.Vector3(99, 99, 99)), false);
+    TOWN.g.add(g);
+    if (!TOWN.homeB) { TOWN.homeB = [0, 0, 0, 0]; TOWN.blocks.push(TOWN.homeB); }
+    const B = TOWN.homeB; B[0] = cx - w / 2; B[1] = cx + w / 2; B[2] = cz - bz - d / 2; B[3] = cz - bz + d / 2; if (!M.size) B[1] = B[0];
+  }
   function book() {
-    const box = $('#book-l'); box.innerHTML = '';
+    const box = $('#book-l'); box.innerHTML = ''; $('#book-h b').textContent = '建築手帳';
     TOWN.lots.forEach(L => { const d = K.byId[L.id], f = TOWN.found.has(L.id), all = TOWN.items.filter(q => q.kind && q.lot === L), bt = document.createElement('button'); bt.type = 'button';
       if (f) { bt.innerHTML = `<b></b><span></span><u>${TOWN.stars.has(L.id) ? '★' : '☆'} 見どころ ${all.filter(q => q.done).length}/${all.length}</u>`; bt.firstChild.textContent = d.name; bt.children[1].textContent = `${d.arch}・${d.year}`; bt.addEventListener('click', () => { $('#book').hidden = true; travel(L.id); }); }
       else { bt.className = 'no'; bt.innerHTML = '<b>？？？</b><span>まだ見つけていない</span>'; }
@@ -901,7 +967,7 @@
       const ok = o === kq[1];
       [...box.children].forEach(c => { if (c.textContent === kq[1]) c.className = 'ok'; else if (c === bt) c.className = 'ng'; });
       $('#q-t').className = '';
-      if (ok) { const first = !TOWN.stars.has(id), sec = (performance.now() - TOWN.qt0) / 1000, fast = Math.max(0, Math.round(20 - sec * 2.5)); TOWN.qs = (TOWN.qs || 0) + 1; TOWN.stars.add(id); sfx('ok', 1 + Math.min(TOWN.qs, 6) * 0.05); gain((first ? 40 : 10) + fast + 5 * Math.min(TOWN.qs - 1, 5), TOWN.qs > 1 ? TOWN.qs + '連続正解' : fast > 10 ? '早押し' : ''); $('#q-r').textContent = (first ? '正解！ ★を手に入れた。' : '正解！ ') + ((d.points && d.points[0]) || ''); } else { TOWN.qs = 0; sfx('ng'); $('#q-r').textContent = '正しくは「' + kq[1] + '」。近くに来ればまた挑戦できます。'; }
+      if (ok) { const first = !TOWN.stars.has(id), sec = (performance.now() - TOWN.qt0) / 1000, fast = Math.max(0, Math.round(20 - sec * 2.5)); TOWN.qs = (TOWN.qs || 0) + 1; TOWN.stars.add(id); sfx('ok', 1 + Math.min(TOWN.qs, 6) * 0.05); gain((first ? 40 : 10) + fast + 5 * Math.min(TOWN.qs - 1, 5), TOWN.qs > 1 ? TOWN.qs + '連続正解' : fast > 10 ? '早押し' : '', first ? 300 : 30); $('#q-r').textContent = (first ? '正解！ ★を手に入れた。' : '正解！ ') + ((d.points && d.points[0]) || ''); } else { TOWN.qs = 0; sfx('ng'); $('#q-r').textContent = '正しくは「' + kq[1] + '」。近くに来ればまた挑戦できます。'; }
       townHud();
     }); box.appendChild(bt); });
     delete box.dataset.done;
@@ -926,7 +992,7 @@
       batch(q, new T.Box3(new T.Vector3(-9, -9, -9), new T.Vector3(9, 9, 9)), false); g.add(q); g.userData.keep = 1; g.position.set(sp[0], 0, sp[1]); g.rotation.y = sp[2]; TOWN.g.add(g);
       TOWN.rides.push({ g, x: sp[0], z: sp[1], h: sp[2], v: 0 });
     });
-    lvHud();
+    lvHud(); buildHome();
     TOWN.cars = [];
     const CC = ['white', 'red', 'blue', 'grey', 'black', 'ochre'], B = TOWN.roads[TOWN.roads.length - 1];
     for (let i = 0; i < 6; i++) {
@@ -955,8 +1021,8 @@
     { n: '古典の丘公園', ids: ['parthenon', 'pantheon', 'hagia'], fill: 'tree' },
     { n: '郊外の森', ids: ['farnsworth', 'savoye', 'karuizawa', 'fallingwater'], fill: 'forest', wide: 1 }
   ];
-  try { const sv = JSON.parse(localStorage.getItem('kenchiku-town') || '{}'); (sv.found || []).forEach(i => TOWN.found.add(i)); (sv.got || []).forEach(i => TOWN.got.add(i)); (sv.stars || []).forEach(i => TOWN.stars.add(i)); TOWN.exp = sv.exp || 0; } catch (e) { /* 保存が使えない環境では毎回はじめから */ }
-  const saveTown = () => { try { localStorage.setItem('kenchiku-town', JSON.stringify({ found: [...TOWN.found], got: [...TOWN.got], stars: [...TOWN.stars], exp: TOWN.exp || 0 })); } catch (e) { /* 同上 */ } };
+  try { const sv = JSON.parse(localStorage.getItem('kenchiku-town') || '{}'); (sv.found || []).forEach(i => TOWN.found.add(i)); (sv.got || []).forEach(i => TOWN.got.add(i)); (sv.stars || []).forEach(i => TOWN.stars.add(i)); TOWN.exp = sv.exp || 0; TOWN.yen = sv.yen || 0; TOWN.hm = Object.assign({ size: 0, roof: 0, wall: 0, win: 0, garden: 0, garage: 0 }, sv.hm || {}); TOWN.own = new Set(sv.own || []); (sv.bought || []).forEach(i => TOWN.bought.add(i)); } catch (e) { /* 保存が使えない環境では毎回はじめから */ }
+  const saveTown = () => { try { localStorage.setItem('kenchiku-town', JSON.stringify({ found: [...TOWN.found], got: [...TOWN.got], stars: [...TOWN.stars], exp: TOWN.exp || 0, yen: TOWN.yen || 0, hm: TOWN.hm, own: [...(TOWN.own || [])], bought: [...TOWN.bought] })); } catch (e) { /* 同上 */ } };
 
   // 人物（ヘルメットをかぶった見学者）。腕と脚は付け根で振れる
   function figure(c) {
@@ -1098,7 +1164,7 @@
         TOWN.lots.push(L);
       });
       // 空いた区画を、街なみ（ビル・家）や木で埋める
-      const filler = (kind, cx, zf, north, w, d, h) => {
+      const filler = (kind, cx, zf, north, w, d, h) => { { const H = TOWN.homeR, z2 = zf + (north ? -d : d); if (cx - w / 2 < H[1] + 2 && cx + w / 2 > H[0] - 2 && Math.min(zf, z2) < H[3] + 2 && Math.max(zf, z2) > H[2] - 2) return; }
         const q = new T.Group(), s = north ? -1 : 1, cz = zf + (s * d) / 2, f = -s * (d / 2 + 0.03);
         q.position.set(cx, 0, cz);
         if (kind === 'city') {
@@ -1131,6 +1197,7 @@
       TOWN.roads.push([-D.x1, D.x1, z - ST, z + ST]);
     });
     const z0 = 26, z1 = z - prevN - ST - 14;
+    TOWN.homeR = [-58, -38, 8, 24];                      // 自分の家の敷地（ここには他の建物を置かない）
     TOWN.roads.push([-AV, AV, z1, z0]);
     TOWN.bounds = [-X - 20, X + 20, z1 - 20, z0 + 20];
     TOWN.roads.forEach(R => {
@@ -1144,7 +1211,7 @@
     {
       const Pp = K.props, PIh = Math.PI / 2, COL = ['red', 'blue', 'green', 'ochre', 'verm', 'yellow'], BODY_ = ['white', 'grey', 'concS', 'hsred', 'plaster', 'brick', 'concd'];
       const world = (cx, cz, ry, lx, lz, w, d) => { const sn = Math.sin(ry), cs = Math.cos(ry), x = cx + lx * cs + lz * sn, zz = cz - lx * sn + lz * cs, sw = Math.abs(sn) > 0.5; return [x - (sw ? d : w) / 2, x + (sw ? d : w) / 2, zz - (sw ? w : d) / 2, zz + (sw ? w : d) / 2]; };
-      const okAt = (B, m) => !TOWN.lots.some(L => B[0] < L.rect[1] + m && B[1] > L.rect[0] - m && B[2] < L.rect[3] + m && B[3] > L.rect[2] - m) && !TOWN.roads.some(R => B[0] < R[1] && B[1] > R[0] && B[2] < R[3] && B[3] > R[2]) && !TOWN.blocks.some(K2 => B[0] < K2[1] && B[1] > K2[0] && B[2] < K2[3] && B[3] > K2[2]);
+      const okAt = (B, m) => !(B[0] < TOWN.homeR[1] + 2 && B[1] > TOWN.homeR[0] - 2 && B[2] < TOWN.homeR[3] + 2 && B[3] > TOWN.homeR[2] - 2) && !TOWN.lots.some(L => B[0] < L.rect[1] + m && B[1] > L.rect[0] - m && B[2] < L.rect[3] + m && B[3] > L.rect[2] - m) && !TOWN.roads.some(R => B[0] < R[1] && B[1] > R[0] && B[2] < R[3] && B[3] > R[2]) && !TOWN.blocks.some(K2 => B[0] < K2[1] && B[1] > K2[0] && B[2] < K2[3] && B[3] > K2[2]);
       const win = p => (r() < p ? FX.winA : FX.winB);
       const bldg = (cx, cz, ry, w, d, h, low, simple) => {                   // 正面は +z。1階は店、上は窓、屋上に設備
         const q = new T.Group(); q.position.set(cx, 0, cz); q.rotation.y = ry;
@@ -1359,7 +1426,7 @@
       DIST.forEach(D => { if (D.fill === 'forest') return; for (let x = -D.x1 + 8; x < D.x1 - 8; x += 7.5) [-1, 1].forEach(e => { if (Math.abs(x) > AV + 9 && r() < (D.fill === 'tree' ? 0.12 : 0.34)) { const zz = D.z + e * (ST - 3.2); Pp.car(tg, x, zz, e > 0 ? -PIh : PIh, { col: CC[Math.floor(r() * CC.length)] }); TOWN.blocks.push([x - 2.2, x + 2.2, zz - 0.9, zz + 0.9]); } }); });
     }
     // 木: 並木・社寺の杜・公園・郊外の森
-    const free = (x, zz, m) => !TOWN.lots.some(L => x > L.rect[0] - m && x < L.rect[1] + m && zz > L.rect[2] - m && zz < L.rect[3] + m) && !TOWN.roads.some(R => x > R[0] - 1 && x < R[1] + 1 && zz > R[2] - 1 && zz < R[3] + 1) && !TOWN.blocks.some(B => x > B[0] - 2 && x < B[1] + 2 && zz > B[2] - 2 && zz < B[3] + 2);
+    const free = (x, zz, m) => !(x > TOWN.homeR[0] - m - 6 && x < TOWN.homeR[1] + m + 6 && zz > TOWN.homeR[2] - m - 2 && zz < TOWN.homeR[3] + m + 6) && !TOWN.lots.some(L => x > L.rect[0] - m && x < L.rect[1] + m && zz > L.rect[2] - m && zz < L.rect[3] + m) && !TOWN.roads.some(R => x > R[0] - 1 && x < R[1] + 1 && zz > R[2] - 1 && zz < R[3] + 1) && !TOWN.blocks.some(B => x > B[0] - 2 && x < B[1] + 2 && zz > B[2] - 2 && zz < B[3] + 2);
     for (let zz = z0 - 6; zz > z1 + 6; zz -= 17) [-1, 1].forEach(e => { const x = e * (AV + 2.6); if (free(x, zz, 1)) K.tree(tg, x, 0, zz, 7 + r() * 2, { r: 2.4, seed: Math.round(zz * 3 + e), lite: 1 }); });
     DIST.forEach(D => {
       const n = D.fill === 'forest' ? 90 : D.fill === 'tree' ? 34 : 8;
@@ -1491,7 +1558,7 @@
     L.g = null; L.cols = null;
   }
   const lotAt = (x, z) => TOWN.lots.find(L => { const dx = x - L.px, dz = z - L.pz, lx = L.cs * dx - L.sn * dz, lz = L.sn * dx + L.cs * dz; return lx > L.box.min.x && lx < L.box.max.x && lz > L.box.min.z && lz < L.box.max.z; });
-  function jump() { if (TOWN.drive) return; if (!TOWN.air) { TOWN.air = true; TOWN.vy = TOWN.run ? 5.6 : 4.7; TOWN.j2 = 1; sfx('jump'); } else if (TOWN.j2) { TOWN.j2 = 0; TOWN.vy = 4.6; sfx('jump', 1.4); } }
+  function jump() { if (TOWN.drive) return; if (!TOWN.air) { TOWN.air = true; TOWN.vy = (TOWN.run ? 5.6 : 4.7) * (TOWN.fxHigh > performance.now() ? 1.3 : 1); TOWN.j2 = TOWN.fxJump > performance.now() ? 2 : 1; sfx('jump'); } else if (TOWN.j2) { TOWN.j2--; TOWN.vy = 4.6; sfx('jump', 1.4); } }
   function travel(id) {
     document.body.classList.remove('sheet');
     const L = TOWN.lots.find(l => l.id === id);
@@ -1523,7 +1590,7 @@
       if (TOWN.eng) TOWN.eng.o.frequency.value = 45 + Math.abs(car.v) * 7;
       mx = mz = 0;
     } else { TOWN.sx = (TOWN.sx || 0) + (mx - (TOWN.sx || 0)) * Math.min(1, dt * 9); TOWN.sz = (TOWN.sz || 0) + (mz - (TOWN.sz || 0)) * Math.min(1, dt * 9); mx = TOWN.sx; mz = TOWN.sz; }
-    const run = keys.ShiftLeft || keys.ShiftRight || TOWN.run, sp = TOWN.indoor ? (run ? 2.6 : 1.5) : run ? 6.5 : 2.4;
+    const run = keys.ShiftLeft || keys.ShiftRight || TOWN.run, sp = (TOWN.indoor ? (run ? 2.6 : 1.5) : run ? 6.5 : 2.4) * (TOWN.fxRun > performance.now() ? 1.35 : 1);
     const sn = Math.sin(TP.yaw), cs = Math.cos(TP.yaw), dx = (sn * mz + cs * mx) * sp * dt, dz = (cs * mz - sn * mx) * sp * dt;
     const L = lotAt(W.x, W.z);
     let gy = 0;
@@ -1578,7 +1645,7 @@
       if (near) {
         const d = K.byId[near.id];
         S.bid = near.id; S.theme = d.theme;
-        if (!TOWN.found.has(near.id)) { TOWN.found.add(near.id); saveTown(); toast(TOWN.found.size === TOWN.lots.length ? '全23棟を発見！ 街を歩き尽くした' : `発見！ ${d.name}（${d.arch}・${d.year}）`, 1); sfx('find'); gain(50, '発見'); if (near.beam) near.beam.visible = false; }
+        if (!TOWN.found.has(near.id)) { TOWN.found.add(near.id); saveTown(); toast(TOWN.found.size === TOWN.lots.length ? '全23棟を発見！ 街を歩き尽くした' : `発見！ ${d.name}（${d.arch}・${d.year}）`, 1); sfx('find'); gain(50, '発見', 500); if (near.beam) near.beam.visible = false; }
         syncUI();
       }
       townHud();
@@ -1587,7 +1654,7 @@
     for (const it of TOWN.items) {
       if (it.done || Math.abs(it.x - W.x) > 1.5 || Math.abs(it.z - W.z) > 1.5 || Math.abs(it.y - W.y - 1) > 1.3) continue;
       it.done = 1; TOWN.got.add(it.key);
-      if (it.kind) { sfx('star'); gain(20, '見どころ'); } else { const nw = performance.now(); TOWN.combo = nw - (TOWN.comboT || 0) < 3500 ? TOWN.combo + 1 : 1; TOWN.comboT = nw; sfx('pick', 1 + Math.min(TOWN.combo - 1, 12) * 0.06); gain(4 + Math.min(TOWN.combo, 10), TOWN.combo > 1 ? '×' + TOWN.combo : ''); }
+      if (it.kind) { sfx('star'); gain(20, '見どころ', 100); } else { const nw = performance.now(); TOWN.combo = nw - (TOWN.comboT || 0) < 3500 ? TOWN.combo + 1 : 1; TOWN.comboT = nw; sfx('pick', 1 + Math.min(TOWN.combo - 1, 12) * 0.06); gain(4 + Math.min(TOWN.combo, 10), TOWN.combo > 1 ? '×' + TOWN.combo : '', 10 * Math.min(TOWN.combo, 5)); }
       const m = new T.Matrix4().makeScale(0, 0, 0); it.im.setMatrixAt(it.i, m); it.im.instanceMatrix.needsUpdate = true;
       if (it.kind) { const all = TOWN.items.filter(q => q.lot === it.lot), n = all.filter(q => q.done).length; toast(n === all.length ? `制覇！ ${K.byId[it.lot.id].name} の見どころを全部回った` : `「${it.name}」 ${n}/${all.length}`, n === all.length); }
       townHud();
@@ -1628,7 +1695,7 @@
     x.clearRect(0, 0, w, h);
     x.fillStyle = 'rgba(232,236,228,0.9)'; x.fillRect(0, 0, w, h);
     x.fillStyle = '#9aa0a6'; TOWN.roads.forEach(R => x.fillRect(X(R[0]), Z(R[2]), (R[1] - R[0]) * k, (R[3] - R[2]) * k));
-    TOWN.lots.forEach(L => { x.fillStyle = TOWN.found.has(L.id) ? '#1d4fd8' : '#6d7277'; const s = Math.max(5, Math.min(L.w, L.d) * k); x.fillRect(X(L.cx) - s / 2, Z(L.cz) - s / 2, s, s); });
+    TOWN.lots.forEach(L => { x.fillStyle = TOWN.found.has(L.id) ? '#1d4fd8' : L.hint ? '#e0a100' : '#6d7277'; const s = Math.max(5, Math.min(L.w, L.d) * k); x.fillRect(X(L.cx) - s / 2, Z(L.cz) - s / 2, s, s); });
     x.save(); x.translate(X(W.x), Z(W.z)); x.rotate(-hero.rotation.y + Math.PI); x.fillStyle = '#e23a2e'; x.beginPath(); x.moveTo(0, -7); x.lineTo(5, 5); x.lineTo(0, 2); x.lineTo(-5, 5); x.closePath(); x.fill(); x.restore();
   }
   $('#jump').addEventListener('click', jump);
@@ -1689,7 +1756,7 @@
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
   window.__meshCount = () => { let n = 0; world.traverse(o => { if (o.isMesh && o.visible) n++; }); return n; };
-  window.__app = { R, TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, act, book, jump, gain, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  window.__app = { R, TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, act, book, store, buildHome, homeMenu, jump, gain, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
   const T0 = performance.now(), tm = window.__tm = {};
   const boot = saved => Promise.all([K.preload('assets/').then(() => { tm.img = performance.now() - T0; }), K.loadModels('assets/').then(() => { tm.plants = performance.now() - T0; }), loadSky('assets/').then(() => { tm.sky = performance.now() - T0; })]).then(() => { start(saved); tm.start = performance.now() - T0; });
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
