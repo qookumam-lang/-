@@ -1225,10 +1225,10 @@
   [['left', 'L'], ['right', 'R']].forEach(o => Object.assign(VB, { [o[0] + 'Shoulder']: o[1] + ' Clavicle', [o[0] + 'UpperArm']: o[1] + ' UpperArm', [o[0] + 'LowerArm']: o[1] + ' Forearm', [o[0] + 'Hand']: o[1] + ' Hand', [o[0] + 'UpperLeg']: o[1] + ' Thigh', [o[0] + 'LowerLeg']: o[1] + ' Calf', [o[0] + 'Foot']: o[1] + ' Foot', [o[0] + 'Toes']: o[1] + ' Toe0' }));
   const VCH = { UpperArm: 'LowerArm', LowerArm: 'Hand', UpperLeg: 'LowerLeg', LowerLeg: 'Foot', Hand: 'MiddleProximal', Foot: 'Toes' };
   ['left', 'right'].forEach((sd, i) => { VB[sd + 'MiddleProximal'] = 'LR'[i] + ' Finger2'; });
-  function mkVrm(scene, a, npc) {
-    const g = a.g, grp = new T.Group(), holder = new T.Group(), src = CLIPS[g + '@'].clone(true), mixer = new T.AnimationMixer(src), act = {}, mats = [], faces = [];
+  function mkVrm(scene, a, npc, tint) {
+    const g = a.g, grp = new T.Group(), holder = new T.Group(), src = CLIPS[g + '@'].clone(true), mixer = new T.AnimationMixer(src), act = {}, mats = [], faces = [], tc = {};
     holder.add(scene); grp.add(holder);
-    scene.traverse(o => { if (o.isMesh) { o.castShadow = !npc; o.frustumCulled = false; (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (mats.indexOf(m) < 0) { m.toneMapped = false; mats.push(m); } }); if (o.morphTargetDictionary && o.morphTargetDictionary.EYE_Close !== undefined) faces.push(o); } });
+    scene.traverse(o => { if (o.isMesh) { o.castShadow = !npc; o.frustumCulled = false; if (tint && !Array.isArray(o.material) && /CLOTH/i.test(o.material.name)) { const k0 = o.material.uuid; if (!tc[k0]) { tc[k0] = o.material.clone(); tc[k0].userData.b = tint; } o.material = tc[k0]; } (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (mats.indexOf(m) < 0) { m.toneMapped = false; mats.push(m); } }); if (o.morphTargetDictionary && o.morphTargetDictionary.EYE_Close !== undefined) faces.push(o); } });
     const wq = (o, top, q) => { const ch = []; for (let p2 = o; p2 && p2 !== top; p2 = p2.parent) ch.push(p2); q.set(0, 0, 0, 1); for (let i = ch.length - 1; i >= 0; i--) q.multiply(ch[i].quaternion); return q; };
     const wpos = o => o.getWorldPosition(new T.Vector3());
     const nodeT = k => scene.getObjectByName(a.hb[k]), nodeS = k => src.getObjectByName(('Bip01 ' + VB[k]).replace(/ /g, '_')) || src.getObjectByName('Bip01 ' + VB[k]);
@@ -1272,7 +1272,7 @@
       holder.scale.set(1 + 0.06 * P.sq, 1 - 0.13 * P.sq + 0.03 * jw, 1 + 0.06 * P.sq);
       P.bt -= dt; const w = P.bt < 0.13 ? 1 : 0; if (P.bt < 0) P.bt = 2.2 + Math.random() * 3.5;                          // まばたき
       for (let i = 0; i < faces.length; i++) faces[i].morphTargetInfluences[faces[i].morphTargetDictionary.EYE_Close] = w;
-      const c = FX.tod === 2 ? [0.5, 0.56, 0.74] : FX.tod === 1 ? [1, 0.86, 0.76] : [1, 1, 1]; if (P.tod !== FX.tod) { P.tod = FX.tod; mats.forEach(m => m.color.setRGB(c[0], c[1], c[2])); }
+      const c = FX.tod === 2 ? [0.5, 0.56, 0.74] : FX.tod === 1 ? [1, 0.86, 0.76] : [1, 1, 1]; if (P.tod !== FX.tod) { P.tod = FX.tod; mats.forEach(m => { const b2 = m.userData.b || [1, 1, 1]; m.color.setRGB(c[0] * b2[0], c[1] * b2[1], c[2] * b2[2]); }); }
     } };
     grp.userData.person = P;
     P.play('idle'); P.mixer.update(0);
@@ -1294,10 +1294,11 @@
     if (AV[kind] || !T.GLTFLoader || !T.AnimationMixer) return Promise.resolve();
     return got(base, 'p_v_' + kind + '.js', 'v' + kind).then(a => clipsFor(base, a.g).then(() => gltf(a.d)).then(r => { AV[kind] = mkVrm(r.scene, a).g; if (HERO.kind === kind) setHero(kind); })).catch(e => { console.warn('hero', e); });
   }
+  const NCROWD = TOUCH ? 5 : 8, TINT = [null, [0.72, 0.8, 1], [1, 0.78, 0.78], [0.8, 1, 0.82], [0.62, 0.62, 0.68], [1, 0.93, 0.72], [0.9, 0.76, 1], [0.78, 0.95, 0.98]];
   function loadPeople(base) {
     loadHero(base, HERO.kind).then(() => new Promise(res => setTimeout(res, 2500))).then(() => {
       let p = Promise.resolve();
-      for (let i = 0; i < (TOUCH ? 4 : 6); i++) p = p.then(() => got(base, 'p_c' + i + '.js', 'c' + i)).then(a => a && clipsFor(base, a.g).then(() => gltf(a.d)).then(r => { CROWD.push({ scene: r.scene, g: a.g, used: 0 }); dressNpcs(); })).then(() => new Promise(res => setTimeout(res, 400)));
+      for (let i = 0; i < NCROWD; i++) p = p.then(() => got(base, 'p_n' + i + '.js', 'n' + i)).then(a => a && clipsFor(base, a.g).then(() => gltf(a.d)).then(r => { CROWD.push({ scene: r.scene, g: a.g, a, used: 0 }); dressNpcs(); })).then(() => new Promise(res => setTimeout(res, 400)));
       return p;
     }).catch(() => { /* 通行人は簡易な人物のまま */ });
   }
@@ -1305,8 +1306,8 @@
     TOWN.npcs.forEach((n, i) => {
       if (n.P || !CROWD.length) return;
       const c = CROWD[i % CROWD.length];
-      if (i >= CROWD.length && CROWD.length < (TOUCH ? 4 : 6)) return;
-      n.P = mkPerson(c.used++ ? cloneSkinned(c.scene) : c.scene, c.g, 1);
+      if (i >= CROWD.length && CROWD.length < NCROWD) return;
+      const k = c.used++; n.P = mkVrm(k ? cloneSkinned(c.scene) : c.scene, c.a, 1, TINT[(k + i) % TINT.length && k ? (k * 3 + i) % TINT.length : 0]);
       const pp = n.f.position.clone(), pr = n.f.rotation.y;
       n.P.play(n.st ? 'idle' : i % 3 ? 'walk' : 'stroll'); n.P.g.position.copy(pp); n.P.g.rotation.y = pr;
       n.sp = n.P.cur === 'walk' ? 1.15 : 0.85;
@@ -1912,7 +1913,8 @@
     hero.position.set(W.x, W.y, W.z);
     if (len > 0.05) { const a = Math.atan2(dx, dz); let d = a - hero.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); hero.rotation.y += d * Math.min(1, dt * 12); const p0 = Math.floor(TOWN.ph / Math.PI); TOWN.ph += dt * (2.2 + sp * 1.15); if (!TOWN.air && !car && Math.floor(TOWN.ph / Math.PI) !== p0) sfx('step', 0.9 + Math.random() * 0.3); }
     heroAnim(dt, len > 0.05, run && !TOWN.indoor, sp);
-    TOWN.npcs.forEach(n => { if (n.st) { if (n.P) { const on = Math.hypot(n.f.position.x - W.x, n.f.position.z - W.z) < 70; n.f.visible = on; if (on) n.P.mixer.update(dt); } return; } if (n.wait > 0) { n.wait -= dt; return; } n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = Math.abs(p - (n.ns ? W.z : W.x)) < 90 && Math.abs(n.c - (n.ns ? W.x : W.z)) < 90; n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
+    const fx0 = -Math.sin(TP.yaw), fz0 = -Math.cos(TP.yaw), seen = (x, z) => { const ax = x - W.x, az = z - W.z, d2 = ax * ax + az * az; return d2 < 64 || (d2 < 75 * 75 && ax * fx0 + az * fz0 > -5); };   // 遠い人・背後の人は描かない
+    TOWN.npcs.forEach(n => { if (n.st) { if (n.P) { const on = seen(n.f.position.x, n.f.position.z); n.f.visible = on; if (on) n.P.mixer.update(dt); } return; } if (n.wait > 0) { n.wait -= dt; return; } n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = seen(n.f.position.x, n.f.position.z); n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
     let want = null, wd = 1e9;
