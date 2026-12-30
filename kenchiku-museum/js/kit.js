@@ -39,7 +39,7 @@
   /* 実写スキャン素材（Poly Haven, CC0）。起動前に K.preload() で読み込む */
   const IMG = {};
   K.preload = function (base) {
-    const names = ['conc', 'roof', 'roof_n', 'planks', 'planks_n', 'asphalt', 'asphalt_n', 'wood', 'plaster', 'g_grass', 'g_gravel', 'g_path', 'g_paving', 'g_earth'];
+    const names = ['conc', 'roof', 'roof_n', 'planks', 'planks_n', 'asphalt', 'asphalt_n', 'wood', 'plaster', 'g_grass', 'g_gravel', 'g_path', 'g_paving', 'g_earth', 'bark'];
     return Promise.all(names.map(n => new Promise(res => {
       const im = new Image();
       im.onload = () => { IMG[n] = im; res(); };
@@ -486,6 +486,90 @@
     const d = GROUND[kind] || GROUND.grass;
     if (!gcache[kind]) gcache[kind] = { tex: IMG[d[0]] ? asTex(IMG[d[0]], true) : null, size: d[1] };
     return gcache[kind];
+  };
+  /* 樹木: 幹と枝（樹皮の実写素材）に、葉むらを描いた透過の板を数百枚、樹冠の形に散らす。
+     板の法線は樹冠の中心から外へ向け、葉のかたまりらしい陰影にする。h 樹高、o.r 樹冠半径、o.kind 'conifer' で針葉樹 */
+  let leafMats = null, barkMat = null;
+  function leafTex(conifer, seed) {
+    const S = 256, cv = document.createElement('canvas'), r = rng(seed);
+    cv.width = cv.height = S;
+    const x = cv.getContext('2d');
+    for (let i = 0; i < (conifer ? 520 : 230); i++) {
+      const a = r() * 6.283, d = Math.pow(r(), 0.7) * S * 0.44, px = S / 2 + Math.cos(a) * d, py = S / 2 + Math.sin(a) * d * (conifer ? 0.55 : 1);
+      const l = 28 + r() * 30, hue = conifer ? 128 + r() * 22 : 78 + r() * 34, sat = 30 + r() * 28;
+      x.save(); x.translate(px, py); x.rotate(conifer ? (r() - 0.5) * 1.2 + (px < S / 2 ? 3.14 : 0) : r() * 6.283);
+      x.fillStyle = `hsl(${hue},${sat}%,${l * (conifer ? 0.72 : 1)}%)`;
+      x.beginPath();
+      if (conifer) x.ellipse(0, 0, 13 + r() * 9, 1.6, 0, 0, 7); else x.ellipse(0, 0, 9 + r() * 7, 4 + r() * 3.5, 0, 0, 7);
+      x.fill();
+      if (!conifer) { x.strokeStyle = 'rgba(20,40,10,0.35)'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(-9, 0); x.lineTo(9, 0); x.stroke(); }
+      x.restore();
+    }
+    const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  }
+  function treeMats() {
+    if (leafMats) return;
+    const mk = c => new T.MeshStandardMaterial({ map: leafTex(c, c ? 31 : 17), alphaTest: 0.45, side: T.DoubleSide, roughness: 0.9, clippingPlanes: [K.clip] });
+    leafMats = { broad: mk(0), conifer: mk(1) };
+    const bt = IMG.bark ? asTex(IMG.bark, true) : null;
+    if (bt) bt.repeat.set(2, 3);
+    barkMat = new T.MeshStandardMaterial({ map: bt, color: bt ? 0xb8ada0 : 0x5a4a3c, roughness: 1, clippingPlanes: [K.clip] });
+  }
+  K.tree = function (g, x, y, z, h, o) {
+    o = o || {};
+    treeMats();
+    const con = o.kind === 'conifer', R = o.r || h * (con ? 0.2 : 0.32), r = rng(o.seed || Math.round(x * 31 + z * 17 + h * 7) + 99);
+    const q = new T.Group(); q.position.set(x, y, z); q.userData.isTree = 1;
+    const part = (me, col) => { me.castShadow = true; me.receiveShadow = true; if (!col) me.userData.noCollide = true; if (o.ctx !== 0) me.userData.ctx = 1; q.add(me); };
+    const tr = Math.max(0.06, h * (con ? 0.018 : 0.024)), th = h * (con ? 0.96 : 0.62);
+    const trunk = new T.Mesh(new T.CylinderGeometry(tr * (con ? 0.15 : 0.5), tr, th, 9), barkMat);
+    trunk.position.y = th / 2; part(trunk, 1);
+    const cy = con ? 0 : h - R * 0.95, pos = [], nor = [], uv = [], idx = [];
+    const card = (px, py, pz, s, nx, ny, nz) => {            // 向きをばらした四角い板を1枚
+      const a = r() * 6.283, b = (r() - 0.5) * 1.6, ux = Math.cos(a), uz = Math.sin(a), vy = Math.cos(b), k = Math.sin(b);
+      const vx = -uz * k, vz = ux * k, i0 = pos.length / 3;
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(c => { pos.push(px + (ux * c[0] + vx * c[1]) * s, py + vy * c[1] * s * (con ? 0.6 : 1), pz + (uz * c[0] + vz * c[1]) * s); nor.push(nx, ny, nz); uv.push((c[0] + 1) / 2, (c[1] + 1) / 2); });
+      idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+    };
+    if (con) {
+      const n = Math.round(Math.min(420, 150 + h * 16));
+      for (let i = 0; i < n; i++) {
+        const t = Math.pow(r(), 0.8), yy = h * (0.28 + 0.72 * t), rr = R * (1 - t) * (0.25 + 0.75 * Math.sqrt(r())) + 0.1, a = r() * 6.283;
+        const nx = Math.cos(a), nz = Math.sin(a), l = Math.hypot(nx, 0.5, nz);
+        card(nx * rr, yy - rr * 0.25, nz * rr, R * (0.34 + r() * 0.2) * (1.15 - t * 0.6), nx / l, 0.5 / l, nz / l);
+      }
+    } else {
+      const lobes = [[0, 0, 0, 1]];                           // いくつかの丸いかたまりを重ねて、いびつな樹冠にする
+      for (let i = 0; i < 5; i++) { const a = r() * 6.283; lobes.push([Math.cos(a) * R * 0.55, (r() - 0.4) * R * 0.6, Math.sin(a) * R * 0.55, 0.5 + r() * 0.3]); }
+      lobes.slice(1).forEach(l => {                           // かたまりへ伸びる枝
+        const me = new T.Mesh(new T.CylinderGeometry(tr * 0.16, tr * 0.42, 1, 6), barkMat), A = new T.Vector3(0, th * 0.78, 0), B = new T.Vector3(l[0], cy + l[1], l[2]), d = B.clone().sub(A);
+        me.scale.y = d.length(); me.position.copy(A).addScaledVector(d, 0.5); me.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); part(me, 0);
+      });
+      const n = Math.round(Math.min(520, 170 + R * R * 26));
+      for (let i = 0; i < n; i++) {
+        const l = lobes[Math.floor(r() * lobes.length)], a = r() * 6.283, u = r() * 2 - 1, k = Math.sqrt(1 - u * u), rr = R * l[3] * (0.55 + 0.45 * Math.cbrt(r()));
+        const dx = Math.cos(a) * k, dy = u, dz = Math.sin(a) * k;
+        const px = l[0] + dx * rr, py = l[1] + dy * rr * 0.78, pz = l[2] + dz * rr, nl = Math.hypot(px, py + R * 0.3, pz) || 1;
+        card(px, cy + py, pz, R * (0.2 + r() * 0.13), px / nl, (py + R * 0.3) / nl, pz / nl);
+      }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    part(new T.Mesh(geo, leafMats[con ? 'conifer' : 'broad']), 0);
+    g.add(q);
+    return q;
+  };
+  // 遠景の木立: 歩いて見学するときだけ現れ、窓の外の地平線（街の背景写真）を隠す。外から眺めるときは出ない
+  K.forest = function (g, r0, r1, n, o) {
+    o = o || {};
+    const r = rng(o.seed || 5), q = new T.Group();
+    for (let i = 0; i < n; i++) {
+      const a = (i + r() * 0.8) / n * 6.283, d = r0 + (r1 - r0) * r();
+      K.tree(q, Math.sin(a) * d, o.y || 0, Math.cos(a) * d, (o.h || 15) * (0.8 + r() * 0.5), r() < (o.conifer == null ? 0.4 : o.conifer) ? { kind: 'conifer' } : { r: (o.h || 15) * 0.3 });
+    }
+    q.traverse(m => { delete m.userData.ctx; m.userData.noCollide = true; m.userData.far = 1; m.castShadow = false; });
+    g.add(q);
   };
   K.plant0 = function (g, x, y, z, h, o) {
     const r = (o && o.r) || 0.16;

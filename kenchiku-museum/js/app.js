@@ -101,9 +101,12 @@
       g.userData.bid = id;
       K.bake(g);
       g.updateMatrixWorld(true);
-      g.traverse(o => { if (o.isMesh && !o.userData.ctx) { all.expandByObject(o); if (!o.userData.site) bb.expandByObject(o); } if (o.userData.ctx) g.userData.hasCtx = 1; });
+      g.traverse(o => { if (o.isMesh && !o.userData.ctx && !o.userData.far) { all.expandByObject(o); if (!o.userData.site) bb.expandByObject(o); } if (o.userData.ctx) g.userData.hasCtx = 1; });
       const full = new T.Box3();
-      g.traverse(o => { if (o.isMesh) full.expandByObject(o); });
+      // テーマ空間では、建物のすぐそば（6m以内）にあって建物より高くない文脈だけを見せる
+      const lim = bb.clone().expandByVector(new T.Vector3(6, 0, 6)), ob = new T.Box3();
+      full.copy(all);
+      g.traverse(o => { if (!o.isMesh || !o.userData.ctx) return; if (o.parent.userData.isTree) { const tp = o.parent.getWorldPosition(new T.Vector3()); o.userData.near = tp.x >= lim.min.x && tp.x <= lim.max.x && tp.z >= lim.min.z && tp.z <= lim.max.z; return; } ob.setFromObject(o); o.userData.near = ob.min.x >= lim.min.x && ob.max.x <= lim.max.x && ob.min.z >= lim.min.z && ob.max.z <= lim.max.z && ob.max.y <= bb.max.y * 1.15 + 1; if (o.userData.near) full.union(ob); });
       g.userData.full = full;
       g.userData.bb = bb;
       g.userData.all = all;
@@ -245,7 +248,7 @@
   function applyVis() {
     ptScene = true;
     const one = S.mode === 'one', hide = one && S.roofOff && !S.walk;
-    world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = S.ctx; });
+    world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = S.ctx && (S.mode === 'one' || !!o.userData.near); if (o.userData.far) o.visible = S.ctx && S.walk && S.mode === 'one'; });
     const n = K.clip.normal, bb = curBB;
     if (!one || S.walk || S.cut === 'off' || !bb) { n.set(-1, 0, 0); K.clip.constant = 1e6; }
     else if (S.cut === 'x') { n.set(-1, 0, 0); K.clip.constant = bb.max.x + (bb.min.x - bb.max.x) * S.cutv; }
@@ -293,6 +296,7 @@
   function setWalk(on) {
     if (on && S.mode !== 'one') { S.mode = 'one'; show(); }
     S.walk = on;
+    applyVis();
     stage.classList.toggle('walking', on);
     if (on) {
       const d = K.byId[S.bid], s = curBB.getSize(new T.Vector3());
@@ -627,7 +631,7 @@
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
-  window.__app = { S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  window.__app = { O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
   const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/'), loadSky('assets/')]).then(() => start(saved));
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();
