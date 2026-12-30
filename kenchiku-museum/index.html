@@ -129,6 +129,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #plan-c{flex:1;min-height:0;width:100%;border:1px solid var(--line);border-radius:8px;background:#f6f4ec;touch-action:none}
 #plan-t,#plan-o{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #plan-t button,#plan-o button{padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--soft);font-size:13px}
+#plan-t select{padding:8px 4px;border-radius:8px;border:1px solid var(--line);font-size:13px}
 #plan-t button.on{background:#1b2333;color:#fff}
 #plan-o label{font-size:12px;display:flex;align-items:center;gap:4px}#plan-o select{padding:7px 4px;border-radius:8px;border:1px solid var(--line);font-size:13px}
 #plan-o #plan-go{margin-left:auto;background:#1f8a4c;color:#fff;border-color:transparent;font-weight:700}
@@ -224,14 +225,15 @@ h2.sub{margin-top:16px}
         <div id="plan-h"><b>間取りを描く</b><span id="plan-s"></span><button type="button" id="plan-x">とじる</button></div>
         <canvas id="plan-c"></canvas>
         <div id="plan-t">
-          <button type="button" data-m="wall" class="on">壁を引く</button><button type="button" data-m="win">窓</button><button type="button" data-m="door">扉</button><button type="button" data-m="del">消す</button>
+          <button type="button" data-m="wall" class="on">壁を引く</button><button type="button" data-m="win">窓</button><button type="button" data-m="door">扉</button><button type="button" data-m="furn">家具</button><select id="plan-fk"></select><button type="button" data-m="del">消す</button>
           <button type="button" id="plan-end">線を終える</button><button type="button" id="plan-undo">元に戻す</button><button type="button" id="plan-clr">全部消す</button>
         </div>
         <div id="plan-o">
           <label>高さ<select id="plan-hh"><option value="2.4">2.4m</option><option value="2.7" selected>2.7m</option><option value="3.5">3.5m</option><option value="5">5.0m</option></select></label>
           <label>壁<select id="plan-mat"><option value="0">白い塗り壁</option><option value="1">板張り</option><option value="2">黒い板張り</option><option value="3">煉瓦</option><option value="4">打放し</option></select></label>
           <label>床<select id="plan-fl"><option value="0">板</option><option value="1">タイル</option><option value="2">畳</option><option value="3">コンクリート</option></select></label>
-          <label>屋根<select id="plan-rf"><option value="1">陸屋根</option><option value="0">なし</option></select></label>
+          <label>階<select id="plan-st"><option value="1">平屋</option><option value="2">2階建て</option></select></label>
+          <label>屋根<select id="plan-rf"><option value="1">陸屋根</option><option value="2">切妻・瓦</option><option value="3">切妻・スレート</option><option value="0">なし</option></select></label>
           <button type="button" id="plan-go">建てる</button>
         </div>
       </div>
