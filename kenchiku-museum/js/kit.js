@@ -7,7 +7,7 @@
   const PAL = {
     conc: [0xb8b6ae, 0.9], concd: [0x8f8d86, 0.95], white: [0xf3f1ea, 0.8], plaster: [0xece6d8, 0.9],
     grey: [0xb4b6b8, 0.85], greyd: [0x6f7377, 0.85],
-    glass: [0x9cc7d8, 0.1, 0, 0.3], water: [0x5fa3b8, 0.2, 0, 0.78],
+    glass: [0x8fb0b4, 0.04, 0, 0.26], water: [0x5fa3b8, 0.2, 0, 0.78],
     steel: [0xe9e9e6, 0.5, 0.3], dsteel: [0x3a3d42, 0.6, 0.3], stainless: [0xd5d9dc, 0.35, 0.7],
     roofsteel: [0x7f8a8c, 0.6, 0.3], lead: [0x8c9298, 0.7, 0.2], bronze: [0x6f7f6c, 0.6, 0.4],
     gold: [0xd4af37, 0.4, 0.6], corten: [0x6b5246, 0.9],
@@ -18,15 +18,19 @@
     grass: [0x9db27a, 1], red: [0xc8372d, 0.7], blue: [0x2a5db0, 0.7], yellow: [0xe6c229, 0.7],
     black: [0x26262a, 0.8], verm: [0xa5503a, 0.9], tsuchi: [0xa58f6a, 1], tatami: [0xb9b574, 0.95],
     shoji: [0xf4eed9, 0.9], pebble: [0x8d9a86, 1], brick: [0xb8876c, 0.95], hsred: [0xc79a82, 0.95],
-    granite: [0xa7a09a, 0.7], leaf: [0x4f7a45, 0.9], oakd: [0x4a3220, 0.6], enamel: [0xf2f1ec, 0.3], chrome: [0xcfd3d6, 0.25, 0.8], rush: [0xc2a56a, 0.9], blackst: [0x2e3236, 0.5, 0.4], verde: [0x5d7a66, 0.6], person: [0xe0503a, 0.7]
+    granite: [0xa7a09a, 0.7], leaf: [0x4f7a45, 0.9], shojip: [0xefe8d2, 0.95], oakd: [0x4a3220, 0.6], enamel: [0xf2f1ec, 0.3], chrome: [0xcfd3d6, 0.25, 0.8], rush: [0xc2a56a, 0.9], blackst: [0x2e3236, 0.5, 0.4], verde: [0x5d7a66, 0.6], person: [0xe0503a, 0.7]
   };
   const SEE = { glass: 1, water: 1 };
 
   /* ── 質感（キャンバスに描いた模様を実寸で貼る）。uv は模様1枚の実寸[m] ── */
   const TEXPAL = {
-    concF: { tex: 'concF', uv: [1.8, 0.9], rough: 0.82 },   // 打放し: 型枠パネル 900×1800、Pコン 600×450 ピッチ
+    concF: { tex: 'concF', uv: [7.2, 3.6], rough: 0.78, bump: 0.02, size: 2048, sizeY: 1024 },   // 打放し: 型枠パネル 900×1800、Pコン 600×450 ピッチ
     concS: { tex: 'concS', uv: [2, 2], rough: 0.9 },          // 目地のないコンクリート面
-    slate: { tex: 'slate', uv: [1.2, 1.2], rough: 0.55 },     // 玄昌石 300角
+    slate: { tex: 'slate', uv: [2.4, 2.4], rough: 0.42, bump: 0.012, size: 1024 },     // 玄昌石 300角
+    kawara: { tex: 'kawara', uv: [1.35, 1.5], rough: 0.5, bump: 0.05 },
+    boards: { tex: 'boards', uv: [1.8, 1.8], rough: 0.9, bump: 0.02 },
+    asphalt: { tex: 'asphalt', uv: [3, 3], rough: 0.95 },
+    tsuchikabe: { tex: 'tsuchikabe', uv: [2, 2], rough: 0.95 },
     floorwood: { tex: 'floorwood', uv: [1.44, 1.44], rough: 0.6 },
     oak: { tex: 'oak', uv: [1.2, 1.2], rough: 0.6 },
     tile: { tex: 'tile', uv: [0.8, 0.8], rough: 0.35 }
@@ -56,20 +60,29 @@
     for (let i = 0; i < n; i++) { const v = r() < 0.5 ? 0 : 255; x.fillStyle = `rgba(${v},${v},${v},${a * r()})`; x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
   }
   const DRAW = {
-    concF(x, w, h) {
-      const r = rng(7);
-      x.fillStyle = '#b6b4ad'; x.fillRect(0, 0, w, h);
-      mottle(x, w, h, r, 34, 'rgba(70,70,66,0.045)', 'rgba(235,233,225,0.05)', 260);
-      for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(60,60,58,${0.02 + r() * 0.03})`; x.fillRect(0, r() * h, w, 1 + r() * 3); }
-      speck(x, w, h, r, 5000, 0.10);
-      x.fillStyle = 'rgba(40,40,38,0.55)'; x.fillRect(0, 0, 3, h); x.fillRect(0, h - 3, w, 3);
-      x.fillStyle = 'rgba(245,243,236,0.30)'; x.fillRect(3, 0, 2, h); x.fillRect(0, h - 5, w, 2);
-      const m = w / 1.8;
-      [0.6, 1.2].forEach(u => [0.225, 0.675].forEach(v => {
-        const cx = u * m, cy = h - v * m, g = x.createRadialGradient(cx, cy - 2, 1, cx, cy, 10);
-        g.addColorStop(0, 'rgba(30,30,28,0.95)'); g.addColorStop(0.7, 'rgba(60,60,56,0.8)'); g.addColorStop(1, 'rgba(120,120,114,0)');
-        x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 10, 0, 7); x.fill();
-      }));
+    // 打放し: 4×4 枚ぶん（7.2×3.6m）を1枚に描き、パネルごとの色ムラ・雨だれ・気泡を入れる
+    concF(x, w, h, bump) {
+      const r = rng(7), pw = w / 4, ph = h / 4, m = w / 7.2;
+      x.fillStyle = bump ? '#808080' : '#a5a39b'; x.fillRect(0, 0, w, h);
+      if (!bump) {
+        for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = r(); x.fillStyle = v < 0.5 ? `rgba(60,60,58,${0.03 + r() * 0.07})` : `rgba(240,238,230,${0.02 + r() * 0.06})`; x.fillRect(i * pw, j * ph, pw, ph); }
+        mottle(x, w, h, r, 70, 'rgba(70,70,66,0.05)', 'rgba(235,233,225,0.05)', 260);
+        for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(60,60,58,${0.015 + r() * 0.03})`; x.fillRect(0, r() * h, w, 1 + r() * 3); }
+        for (let i = 0; i < 26; i++) { const sx = r() * w, sy = Math.floor(r() * 4) * ph, len = ph * (0.3 + r() * 0.7), g = x.createLinearGradient(0, sy, 0, sy + len); g.addColorStop(0, `rgba(55,55,52,${0.05 + r() * 0.08})`); g.addColorStop(1, 'rgba(55,55,52,0)'); x.fillStyle = g; x.fillRect(sx, sy, 3 + r() * 14, len); }
+        speck(x, w, h, r, 16000, 0.12);
+        for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(40,40,38,${0.25 + r() * 0.4})`; x.beginPath(); x.arc(r() * w, r() * h, 0.6 + r() * 1.6, 0, 7); x.fill(); }
+      } else speck(x, w, h, r, 9000, 0.06);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        const ox = i * pw, oy = j * ph;
+        x.fillStyle = bump ? '#303030' : 'rgba(38,38,36,0.6)'; x.fillRect(ox, oy, 2.5, ph); x.fillRect(ox, oy + ph - 2.5, pw, 2.5);
+        if (!bump) { x.fillStyle = 'rgba(245,243,236,0.28)'; x.fillRect(ox + 2.5, oy, 1.5, ph); x.fillRect(ox, oy + ph - 4, pw, 1.5); }
+        [0.6, 1.2].forEach(u => [0.225, 0.675].forEach(v => {
+          const cx = ox + u * m, cy = oy + ph - v * m, rr = 0.016 * m, g = x.createRadialGradient(cx, cy - (bump ? 0 : 1.5), 0.5, cx, cy, rr);
+          if (bump) { g.addColorStop(0, '#000'); g.addColorStop(0.75, '#202020'); g.addColorStop(1, '#808080'); }
+          else { g.addColorStop(0, 'rgba(22,22,20,0.95)'); g.addColorStop(0.65, 'rgba(58,58,54,0.85)'); g.addColorStop(1, 'rgba(120,120,114,0)'); }
+          x.fillStyle = g; x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill();
+        }));
+      }
     },
     concS(x, w, h) {
       const r = rng(11);
@@ -77,14 +90,49 @@
       mottle(x, w, h, r, 26, 'rgba(70,70,66,0.05)', 'rgba(235,233,225,0.05)', 200);
       speck(x, w, h, r, 3500, 0.10);
     },
-    slate(x, w, h) {
-      const r = rng(3), n = 4, s = w / n;
+    slate(x, w, h, bump) {
+      const r = rng(3), n = 8, s = w / n;
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const v = 44 + Math.floor(r() * 22);
-        x.fillStyle = `rgb(${v},${v + 2},${v + 5})`; x.fillRect(i * s, j * s, s, s);
-        for (let k = 0; k < 14; k++) { x.fillStyle = `rgba(${r() < 0.5 ? 0 : 200},${r() < 0.5 ? 0 : 200},210,${0.03 + r() * 0.04})`; x.fillRect(i * s + r() * s * 0.6, j * s + r() * s, s * (0.2 + r() * 0.5), 1 + r() * 2); }
-        x.strokeStyle = 'rgba(15,15,16,0.9)'; x.lineWidth = 2; x.strokeRect(i * s + 1, j * s + 1, s - 2, s - 2);
+        const v = 40 + Math.floor(r() * 24);
+        x.fillStyle = bump ? `rgb(${120 + r() * 30 | 0},${120},${120})` : `rgb(${v},${v + 2},${v + 5})`; x.fillRect(i * s, j * s, s, s);
+        if (!bump) for (let k = 0; k < 18; k++) { x.fillStyle = `rgba(${r() < 0.5 ? 0 : 200},${r() < 0.5 ? 0 : 200},210,${0.03 + r() * 0.05})`; x.fillRect(i * s + r() * s * 0.6, j * s + r() * s, s * (0.2 + r() * 0.5), 1 + r() * 2); }
+        x.strokeStyle = bump ? '#202020' : 'rgba(12,12,13,0.95)'; x.lineWidth = 2.5; x.strokeRect(i * s + 1, j * s + 1, s - 2, s - 2);
       }
+    },
+    kawara(x, w, h, bump) {
+      const r = rng(21), n = 5, s = w / n;
+      x.fillStyle = bump ? '#606060' : '#4a4f54'; x.fillRect(0, 0, w, h);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const ox = i * s, oy = j * s, v = r(), g = x.createLinearGradient(ox, 0, ox + s, 0);
+        if (bump) { g.addColorStop(0, '#282828'); g.addColorStop(0.3, '#b0b0b0'); g.addColorStop(0.75, '#707070'); g.addColorStop(1, '#f0f0f0'); }
+        else { g.addColorStop(0, '#2c3034'); g.addColorStop(0.3, `rgb(${92 + v * 26 | 0},${98 + v * 26 | 0},${104 + v * 26 | 0})`); g.addColorStop(0.8, '#4d5257'); g.addColorStop(1, '#7c8288'); }
+        x.fillStyle = g; x.fillRect(ox, oy, s, s);
+        const g2 = x.createLinearGradient(0, oy, 0, oy + s);
+        g2.addColorStop(0, bump ? 'rgba(0,0,0,0.7)' : 'rgba(10,12,14,0.75)'); g2.addColorStop(0.16, 'rgba(0,0,0,0)');
+        x.fillStyle = g2; x.fillRect(ox, oy, s, s);
+      }
+    },
+    boards(x, w, h, bump) {
+      const r = rng(17), n = 10, s = w / n;
+      for (let i = 0; i < n; i++) {
+        const v = r();
+        x.fillStyle = bump ? '#909090' : `rgb(${52 + v * 26 | 0},${40 + v * 20 | 0},${30 + v * 14 | 0})`; x.fillRect(i * s, 0, s, h);
+        if (!bump) for (let k = 0; k < 9; k++) { x.fillStyle = `rgba(${r() < 0.5 ? 10 : 120},${r() < 0.5 ? 6 : 90},${r() < 0.5 ? 0 : 60},${0.06 + r() * 0.1})`; x.fillRect(i * s + r() * s, 0, 1 + r() * 2, h); }
+        x.fillStyle = bump ? '#101010' : 'rgba(8,6,4,0.85)'; x.fillRect(i * s, 0, 2.5, h);
+        x.fillStyle = bump ? '#d0d0d0' : 'rgba(70,56,42,0.9)'; x.fillRect(i * s + s * 0.42, 0, s * 0.16, h);
+      }
+    },
+    asphalt(x, w, h) {
+      const r = rng(31);
+      x.fillStyle = '#5b5d5f'; x.fillRect(0, 0, w, h);
+      mottle(x, w, h, r, 30, 'rgba(30,30,30,0.10)', 'rgba(150,150,150,0.07)', 160);
+      for (let i = 0; i < 26000; i++) { const v = 40 + Math.floor(r() * 150); x.fillStyle = `rgba(${v},${v},${v},${0.25 + r() * 0.3})`; x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+    },
+    tsuchikabe(x, w, h) {
+      const r = rng(41);
+      x.fillStyle = '#cdbf9f'; x.fillRect(0, 0, w, h);
+      mottle(x, w, h, r, 40, 'rgba(90,70,40,0.07)', 'rgba(250,240,215,0.07)', 140);
+      speck(x, w, h, r, 9000, 0.12);
     },
     floorwood(x, w, h) {
       const r = rng(5), n = 16, s = w / n;
@@ -111,15 +159,23 @@
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const v = 222 + Math.floor(r() * 14); x.fillStyle = `rgb(${v},${v},${v - 4})`; x.fillRect(i * s + 1.5, j * s + 1.5, s - 3, s - 3); }
     }
   };
+  // 建物ごとの一点ものの模様を登録する
+  K.defTex = (name, def, draw) => { TEXPAL[name] = Object.assign({ tex: name }, def); DRAW[name] = draw; };
+  K.texTools = { rng, mottle, speck };
   const texCache = {};
-  function tex(n) { return texCache[n] || (texCache[n] = canvasTex(n === 'concF' ? 1024 : 512, 512, DRAW[n])); }
+  function tex(n, bump) {
+    const k = n + (bump ? '#b' : ''), t = TEXPAL[n] || {}, w = t.size || 512, h = t.sizeY || t.size || 512;
+    if (!texCache[k]) { texCache[k] = canvasTex(w, h, (x, cw, ch) => DRAW[t.tex || n](x, cw, ch, bump)); if (bump) texCache[k].encoding = T.LinearEncoding; }
+    return texCache[k];
+  }
 
   K.clip = new T.Plane(new T.Vector3(-1, 0, 0), 1e6);
   const cache = {};
   K.m = function (n) {
     if (cache[n]) return cache[n];
     if (TEXPAL[n]) {
-      const t = TEXPAL[n], mt = new T.MeshStandardMaterial({ map: tex(t.tex), roughness: t.rough, side: T.DoubleSide, clippingPlanes: [K.clip] });
+      const t = TEXPAL[n], mt = new T.MeshStandardMaterial({ map: tex(n), roughness: t.rough, side: T.DoubleSide, clippingPlanes: [K.clip] });
+      if (t.bump) { mt.bumpMap = tex(n, true); mt.bumpScale = t.bump; }
       mt.userData.uv = t.uv;
       return (cache[n] = mt);
     }
@@ -138,6 +194,7 @@
     me.receiveShadow = true;
     if (o.roof) me.userData.roof = 1;
     if (o.site) me.userData.site = 1;
+    if (o.ctx) me.userData.ctx = 1;
     g.add(me);
     return me;
   }
@@ -324,6 +381,24 @@
       [a + e / 2, b - e / 2].forEach(x => K.box(g, e, h - 2 * f, d + 0.01, x, y + f, z, m));
       K.box(g, 0.03, 0.03, 0.16, (o.hinge === 'a' ? b : a) + (o.hinge === 'a' ? -0.1 : 0.1), y + 1.0, z, 'steel');
     }
+  };
+  // 室内の灯り（電球＋暖色の点光源）
+  K.lamp = function (g, x, y, z, o) {
+    o = o || {};
+    const bulb = new T.Mesh(new T.SphereGeometry(o.r || 0.05, 12, 8), new T.MeshBasicMaterial({ color: 0xfff0cf, clippingPlanes: [K.clip] }));
+    bulb.position.set(x, y, z);
+    g.add(bulb);
+    if (o.cord) K.cyl(g, 0.006, o.cord, x, y, z, 'black', { seg: 5 });
+    const L = new T.PointLight(0xffd2a0, o.i || 0.55, o.dist || 7, 2);
+    L.position.set(x, y - 0.05, z);
+    g.add(L);
+  };
+  // 縦格子（x 方向に並ぶ）
+  K.lattice = function (g, x0, x1, z, y, h, o) {
+    o = o || {};
+    const p = o.pitch || 0.09, m = o.m || 'woodd', n = Math.round((x1 - x0) / p);
+    for (let i = 0; i <= n; i++) K.box(g, 0.03, h, 0.03, x0 + (i * (x1 - x0)) / n, y, z, m, o);
+    [0, h - 0.04, h * 0.5].forEach(d => K.box(g, x1 - x0 + 0.03, 0.04, 0.025, (x0 + x1) / 2, y + d, z - 0.02, m, o));
   };
   // 鉢植え
   K.plant = function (g, x, y, z, h, o) {

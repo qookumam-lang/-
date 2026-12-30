@@ -4,7 +4,7 @@
   const stage = $('#stage'), cv = $('#cv');
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
-  const S = { mode: 'space', theme: K.themes[0].id, bid: K.list[0].id, roofOff: false, cut: 'off', cutv: 0.5, walk: false, floor: 0 };
+  const S = { mode: 'space', theme: K.themes[0].id, bid: K.list[0].id, roofOff: false, ctx: true, cut: 'off', cutv: 0.5, walk: false, floor: 0 };
   const themeOf = id => K.themes.find(t => t.id === id);
   const inTheme = id => K.list.filter(b => b.theme === id);
   const code = d => 'ABCDE'[K.themes.findIndex(t => t.id === d.theme)] + String(inTheme(d.theme).indexOf(d) + 1).padStart(2, '0');
@@ -16,13 +16,16 @@
   R.shadowMap.type = T.PCFSoftShadowMap;
   R.localClippingEnabled = true;
   R.outputEncoding = T.sRGBEncoding;
+  R.toneMapping = T.ACESFilmicToneMapping;
+  R.toneMappingExposure = 0.74;
   const scene = new T.Scene();
   const cam = new T.PerspectiveCamera(38, 1, 0.05, 6000);
   cam.rotation.order = 'YXZ';
-  scene.add(new T.HemisphereLight(0xffffff, 0x8f8a80, 0.62));
-  const sun = new T.DirectionalLight(0xfff1dc, 0.78);
+  scene.add(new T.HemisphereLight(0xe6ebf0, 0x8a8478, 0.22));
+  const sun = new T.DirectionalLight(0xffeccf, 2.9);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.radius = 2.5;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
@@ -38,18 +41,42 @@
   const person = K.person();
   scene.add(person);
 
+  /* ── 空（背景と映り込み・環境光に使う） ── */
+  const skyTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 512;
+    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, '#3f6ea8'); g.addColorStop(0.3, '#7ea6d0'); g.addColorStop(0.47, '#cfdde8'); g.addColorStop(0.5, '#dfe3e2');
+    g.addColorStop(0.505, '#a9a69c'); g.addColorStop(1, '#8b887f');
+    x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
+    let a = 12345;
+    const r = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 46; i++) {                       // 薄い雲
+      const px = r() * 1024, py = 40 + r() * 190, w = 60 + r() * 160, h = 8 + r() * 22, cg = x.createRadialGradient(px, py, 0, px, py, w);
+      cg.addColorStop(0, `rgba(255,255,255,${0.10 + r() * 0.16})`); cg.addColorStop(1, 'rgba(255,255,255,0)');
+      x.save(); x.translate(px, py); x.scale(1, h / w); x.translate(-px, -py); x.fillStyle = cg; x.fillRect(px - w, py - w, w * 2, w * 2); x.restore();
+    }
+    const sg = x.createRadialGradient(330, 150, 0, 330, 150, 150);   // 太陽のまわりの明るさ
+    sg.addColorStop(0, 'rgba(255,250,235,0.95)'); sg.addColorStop(0.08, 'rgba(255,246,225,0.5)'); sg.addColorStop(1, 'rgba(255,246,225,0)');
+    x.fillStyle = sg; x.fillRect(0, 0, 1024, 512);
+    const t = new T.CanvasTexture(c);
+    t.mapping = T.EquirectangularReflectionMapping;
+    t.encoding = T.sRGBEncoding;
+    return t;
+  })();
+  scene.background = skyTex;
+  try { const pm = new T.PMREMGenerator(R); scene.environment = pm.fromEquirectangular(skyTex).texture; pm.dispose(); } catch (e) { /* 環境光なしで続行 */ }
+
   let dark = false, dirty = true;
   function readTheme() {
     const cs = getComputedStyle(document.documentElement);
     const bg = new T.Color(cs.getPropertyValue('--stage').trim() || '#dfe5ea');
     dark = bg.getHSL({}).l < 0.4;
-    bg.convertSRGBToLinear();
-    scene.background = bg;
-    scene.fog = new T.Fog(bg.getHex(), 100, 1000);
+    scene.fog = new T.Fog(new T.Color(0xcfd9e0).convertSRGBToLinear().getHex(), 100, 1000);
     const gc = new T.Color(themeOf(S.theme).ground);
-    if (dark) gc.multiplyScalar(0.3);
+    gc.lerp(new T.Color(0x77756f), 0.7);
     groundMat.color.copy(gc).convertSRGBToLinear();
-    padMat.color.copy(gc).lerp(new T.Color(dark ? 0x000000 : 0xffffff), dark ? 0.25 : 0.45).convertSRGBToLinear();
+    padMat.color.copy(gc).lerp(new T.Color(0xffffff), 0.25).convertSRGBToLinear();
     dirty = true;
   }
   new MutationObserver(readTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -64,7 +91,7 @@
       g.userData.bid = id;
       K.bake(g);
       g.updateMatrixWorld(true);
-      g.traverse(o => { if (o.isMesh) { all.expandByObject(o); if (!o.userData.site) bb.expandByObject(o); } });
+      g.traverse(o => { if (o.isMesh && !o.userData.ctx) { all.expandByObject(o); if (!o.userData.site) bb.expandByObject(o); } if (o.userData.ctx) g.userData.hasCtx = 1; });
       g.userData.bb = bb;
       g.userData.all = all;
       built.set(id, g);
@@ -94,15 +121,15 @@
       cam.fov = 72;
       cam.position.set(W.x, W.y + W.eye, W.z);
       cam.rotation.set(W.pitch, W.yaw, 0);
-      cam.near = 0.05; cam.far = 3000;
-      scene.fog.near = 800; scene.fog.far = 3000;
+      cam.near = 0.05; cam.far = 900;
+      scene.fog.near = 300; scene.fog.far = 900;
     } else {
       cam.fov = 38;
       const sp = Math.sin(O.ph);
       cam.position.set(O.t.x + O.r * sp * Math.sin(O.th), O.t.y + O.r * Math.cos(O.ph), O.t.z + O.r * sp * Math.cos(O.th));
       cam.lookAt(O.t);
-      cam.near = Math.max(0.05, O.r / 200); cam.far = O.r * 30 + 2000;
-      scene.fog.near = O.r * 2.2; scene.fog.far = O.r * 9 + 300;
+      cam.near = Math.max(0.05, O.r / 25); cam.far = O.r * 14 + 300;
+      scene.fog.near = O.r * 2.5; scene.fog.far = O.r * 12 + 280;
     }
     cam.updateProjectionMatrix();
   }
@@ -173,7 +200,7 @@
   }
   function applyVis() {
     const one = S.mode === 'one', hide = one && S.roofOff && !S.walk;
-    world.traverse(o => { if (o.userData.roof) o.visible = !hide; });
+    world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = one && S.ctx; });
     const n = K.clip.normal, bb = curBB;
     if (!one || S.walk || S.cut === 'off' || !bb) { n.set(-1, 0, 0); K.clip.constant = 1e6; }
     else if (S.cut === 'x') { n.set(-1, 0, 0); K.clip.constant = bb.max.x + (bb.min.x - bb.max.x) * S.cutv; }
@@ -385,6 +412,8 @@
       (d.basis || []).forEach(p => bs.append(el('li', '', p)));
     }
     document.querySelectorAll('#roofseg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'off') === S.roofOff));
+    $('#ctxbox').hidden = !(one && model(d.id).userData.hasCtx);
+    document.querySelectorAll('#ctxseg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'on') === S.ctx));
     document.querySelectorAll('#cutseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.cut));
     $('#cutv').disabled = S.cut === 'off';
     $('#cutv').value = Math.round(S.cutv * 100);
@@ -393,6 +422,7 @@
   }
   $('#modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
   $('#roofseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.roofOff = b.dataset.v === 'off'; applyVis(); syncUI(); } });
+  $('#ctxseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.ctx = b.dataset.v === 'on'; applyVis(); syncUI(); } });
   $('#cutseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.cut = b.dataset.v; applyVis(); syncUI(); } });
   $('#cutv').addEventListener('input', e => { S.cutv = e.target.value / 100; applyVis(); });
   $('#enter').addEventListener('click', () => setWalk(true));
@@ -407,10 +437,47 @@
     const w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h) return;
     R.setSize(w, h, false);
+    sizePost();
     cam.aspect = w / h;
     if (O.home && !S.walk) { const k = O.r / O.home.r, th = O.th, ph = O.ph, t = O.t.clone(); frame(O.home.t.clone(), O.rad); O.r = O.home.r * k; O.th = th; O.ph = ph; O.t.copy(t); }
     dirty = true;
   }).observe(stage);
+
+  /* ── 仕上げ描画: 操作が止まったら、隅の陰（SSAO）とアンチエイリアスをかけて描き直す ── */
+  let post = null, hqAt = 0;
+  function initPost() {
+    if (!T.EffectComposer || !T.SSAOPass || !T.ShaderPass || !T.FXAAShader) return;
+    try {
+      const w = stage.clientWidth || 300, h = stage.clientHeight || 300;
+      const comp = new T.EffectComposer(R), ao = new T.SSAOPass(scene, cam, w, h);
+      ao.kernelSize = 24;
+      const dt = ao.beautyRenderTarget.depthTexture;      // 既定の16bit深度では遠近の幅に足りず、全体に灰色のむらが出る
+      dt.format = T.DepthFormat; dt.type = T.UnsignedIntType;
+      ao.beautyRenderTarget.texture.encoding = T.sRGBEncoding;
+      ao.normalMaterial.side = T.DoubleSide;
+      ao.normalMaterial.clippingPlanes = [K.clip];
+      const hide0 = ao.overrideVisibility.bind(ao);
+      ao.overrideVisibility = function () { hide0(); scene.traverse(o => { if (o.isMesh && o.material.transparent) o.visible = false; }); };
+      const fx = new T.ShaderPass(T.FXAAShader);
+      comp.addPass(ao); comp.addPass(fx);
+      post = { comp, ao, fx };
+      sizePost();
+    } catch (e) { post = null; }
+  }
+  function sizePost() {
+    if (!post) return;
+    const w = stage.clientWidth, h = stage.clientHeight, pr = R.getPixelRatio();
+    post.comp.setPixelRatio(pr);
+    post.comp.setSize(w, h);
+    post.fx.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+  }
+  function renderHQ() {
+    const span = cam.far - cam.near, k = S.walk ? 1 : Math.min(6, Math.max(1, (O.rad || 8) / 9));
+    post.ao.kernelRadius = 0.55 * k;
+    post.ao.minDistance = (0.012 * k) / span;
+    post.ao.maxDistance = (0.7 * k) / span;
+    try { post.comp.render(); } catch (e) { post = null; R.setRenderTarget(null); R.render(scene, cam); }
+  }
 
   let last = performance.now();
   function tick(now) {
@@ -422,7 +489,8 @@
       placeCam();
       R.render(scene, cam);
       if (S.mode === 'space') moveLabels();
-    }
+      hqAt = now + 220;
+    } else if (post && hqAt && now > hqAt && !ptr.size) { hqAt = 0; renderHQ(); }
     requestAnimationFrame(tick);
   }
 
@@ -432,6 +500,7 @@
     else if (saved && K.byId[saved.bid]) { S.bid = saved.bid; S.theme = K.byId[saved.bid].theme; S.mode = saved.mode === 'one' ? 'one' : 'space'; }
     R.setSize(stage.clientWidth || 300, stage.clientHeight || 300, false);
     cam.aspect = (stage.clientWidth || 300) / (stage.clientHeight || 300);
+    initPost();
     readTheme(); show(); syncUI();
     requestAnimationFrame(tick);
   }

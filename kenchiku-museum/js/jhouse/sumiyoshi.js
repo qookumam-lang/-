@@ -16,6 +16,61 @@
   const C2 = 5.15, RF = 5.35, TOP = 5.8;    // 2階天井・屋根スラブ天端・パラペット天端
   const DK = FL2 - 0.07;           // デッキ（ブリッジ）天端
 
+  /* 正面の壁は一点ものの模様にする: 写真で確かめた目地・Pコンの位置に、雨だれや色ムラを重ねる */
+  K.defTex('sumiFront', { uv: [3.3, 5.8], rough: 0.8, bump: 0.02, size: 1024, sizeY: 1800 }, function (out, W, H, bump) {
+    const { rng, mottle, speck } = K.texTools, r = rng(76), c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const x = c.getContext('2d'), m = W / 3.3, X = v => (v + 1.65) * m, Y = v => H - v * m;
+    x.fillStyle = bump ? '#808080' : '#a3a199'; x.fillRect(0, 0, W, H);
+    const cols = [[-1.65, -0.075], [-0.075, 0.075], [0.075, 1.65]], rows = [0, 0.9, 1.8, 2.7, 3.6, 4.5, 5.4, 5.8];
+    if (!bump) {
+      for (let k = 0; k < 7; k++) cols.forEach(q => { x.fillStyle = r() < 0.5 ? `rgba(55,55,52,${0.02 + r() * 0.08})` : `rgba(240,238,230,${0.02 + r() * 0.07})`; x.fillRect(X(q[0]), Y(rows[k + 1]), (q[1] - q[0]) * m, (rows[k + 1] - rows[k]) * m); });
+      mottle(x, W, H, r, 80, 'rgba(60,60,56,0.06)', 'rgba(238,236,228,0.06)', 170);
+      for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(60,60,58,${0.015 + r() * 0.03})`; x.fillRect(0, r() * H, W, 1 + r() * 2.5); }
+      const streak = (top, n, maxLen, a) => { for (let i = 0; i < n; i++) { const sx = r() * W, len = m * maxLen * (0.15 + r() * 0.85), g = x.createLinearGradient(0, Y(top), 0, Y(top) + len); g.addColorStop(0, `rgba(48,48,45,${a * (0.4 + r() * 0.6)})`); g.addColorStop(1, 'rgba(48,48,45,0)'); x.fillStyle = g; x.fillRect(sx, Y(top), 2 + r() * 16, len); } };
+      streak(5.8, 46, 2.6, 0.16);      // パラペット天端からの雨だれ
+      streak(2.7, 26, 1.2, 0.10);      // 打継ぎ目地からの汚れ
+      const base = x.createLinearGradient(0, Y(0.55), 0, Y(0));   // 足元のはね返り汚れ
+      base.addColorStop(0, 'rgba(60,58,52,0)'); base.addColorStop(1, 'rgba(60,58,52,0.22)');
+      x.fillStyle = base; x.fillRect(0, Y(0.55), W, 0.55 * m);
+      speck(x, W, H, r, 22000, 0.13);
+      for (let i = 0; i < 1500; i++) { x.fillStyle = `rgba(36,36,34,${0.25 + r() * 0.45})`; x.beginPath(); x.arc(r() * W, r() * H, 0.5 + r() * 1.9, 0, 7); x.fill(); }
+    } else speck(x, W, H, r, 12000, 0.07);
+    const line = (x0, y0, x1, y1, t) => {
+      x.fillStyle = bump ? '#282828' : 'rgba(34,34,32,0.7)'; x.fillRect(X(x0) - t / 2, Y(y1) - t / 2, Math.max(t, (x1 - x0) * m), Math.max(t, (y1 - y0) * m));
+      if (!bump) { x.fillStyle = 'rgba(246,244,238,0.26)'; if (x0 === x1) x.fillRect(X(x0) + t / 2, Y(y1), 1.3, (y1 - y0) * m); else x.fillRect(X(x0), Y(y0) + t / 2, (x1 - x0) * m, 1.3); }
+    };
+    rows.slice(1, 7).forEach(y => line(-1.65, y, 1.65, y, y === 2.7 ? 5 : 2.5));
+    [-0.075, 0.075].forEach(v => line(v, 2.3, v, 5.8, 2.5));
+    [-1.18, -0.58, 0, 0.58, 1.18].forEach(u => { for (let j = 0; j < 13; j++) {
+      const cx = X(u), cy = Y(0.225 + 0.45 * j), rr = 0.017 * m, g = x.createRadialGradient(cx, cy - (bump ? 0 : 1.5), 0.5, cx, cy, rr);
+      if (bump) { g.addColorStop(0, '#000'); g.addColorStop(0.75, '#202020'); g.addColorStop(1, '#808080'); }
+      else { g.addColorStop(0, 'rgba(20,20,18,0.95)'); g.addColorStop(0.65, 'rgba(56,56,52,0.85)'); g.addColorStop(1, 'rgba(120,120,114,0)'); }
+      x.fillStyle = g; x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill();
+      if (!bump && r() < 0.5) { const sg = x.createLinearGradient(0, cy, 0, cy + m * 0.3); sg.addColorStop(0, 'rgba(50,50,46,0.14)'); sg.addColorStop(1, 'rgba(50,50,46,0)'); x.fillStyle = sg; x.fillRect(cx - 2, cy, 4, m * 0.3); }
+    } });
+    out.drawImage(c, W / 2, 0, W / 2, H, 0, 0, W / 2, H);      // 模様の原点（u=0）が壁の中心に来るよう左右を入れ替える
+    out.drawImage(c, 0, 0, W / 2, H, W / 2, 0, W / 2, H);
+  });
+
+  // 隣の木造長屋（もとは三軒長屋。その中央の一軒がこの家）
+  function nagaya(g, sx) {
+    const o = { ctx: 1 }, x0 = sx * 3.63;
+    b(g, 3.6, 4.7, 9.0, x0, 0, 2.55, 'boards', o);
+    b(g, 3.6, 0.38, 0.05, x0, 0, 7.07, 'concd', o);
+    b(g, 1.45, 1.5, 0.02, x0 - sx * 0.8, 0.6, 7.062, 'shojip', o);
+    K.lattice(g, x0 - sx * 0.8 - 0.72, x0 - sx * 0.8 + 0.72, 7.1, 0.6, 1.5, { ctx: 1 });
+    b(g, 1.25, 1.85, 0.02, x0 + sx * 0.95, 0.06, 7.062, 'shojip', o);
+    K.lattice(g, x0 + sx * 0.95 - 0.62, x0 + sx * 0.95 + 0.62, 7.1, 0.06, 1.85, { ctx: 1, pitch: 0.07 });
+    b(g, 3.75, 0.07, 1.0, x0, 2.42, 7.5, 'kawara', { ctx: 1, rx: 0.36 });
+    b(g, 3.44, 1.95, 0.03, x0, 2.72, 7.066, 'tsuchikabe', o);
+    K.lattice(g, x0 - 1.15, x0 + 1.15, 7.1, 3.15, 0.95, { ctx: 1, pitch: 0.1 });
+    K.roof(g, 3.78, 10.3, 1.9, x0, 4.7, 2.55, 'kawara', { roof: 0, ctx: 1 });
+    b(g, 3.78, 0.16, 0.24, x0, 6.56, 2.55, 'kawara', o);
+    b(g, 3.6, 2.9, 5.1, x0, 0, -4.5, 'boards', o);
+    K.shed(g, 3.78, 5.4, 0.15, 1.0, x0, 2.9, -4.5, 'kawara', { roof: 0, ctx: 1 });
+  }
+
   function ychair(g, x, y, z, ry) {
     const q = new THREE.Group();
     q.position.set(x, y, z); q.rotation.y = ry;
@@ -40,7 +95,8 @@
     basis: [
       '平面・階段・ブリッジ・水まわりの位置、通り芯寸法（4,700×3、幅3,300）、天井高2,250は、大阪府登録文化財調書に載る原図から読み取り。',
       '型枠目地（900ピッチ）とPコンの割付、正面の出入口（幅900）、背面の小窓2つは立面図と写真による。',
-      '壁厚、2階の高さ関係、家具の細かな寸法、居間側の中庭建具の割付は、図面が小さく読み切れないため推定。'
+      '壁厚、2階の高さ関係、家具の細かな寸法、居間側の中庭建具の割付は、図面が小さく読み切れないため推定。',
+      '両隣の木造長屋と前の路地は、写真から雰囲気を起こしたもので、形や寸法は推定。打放しの汚れ・雨だれは写真を見て描いた模様で、実物の位置とは一致しない。'
     ],
     floors: [
       { n: '居間から中庭を見る', x: -0.2, y: FL1, z: 5.2, yaw: 0 },
@@ -55,11 +111,9 @@
       /* ── 躯体 ── */
       [-1, 1].forEach(s => b(g, T_, TOP, 14.1, s * 1.56, 0, 0, 'concF'));
       // 正面: 出入口は幅900・高さ約2,300のくぼみ（ポーチ）
-      b(g, 1.2, TOP, T_, -1.05, 0, ZF, 'concF');
-      b(g, 1.2, TOP, T_, 1.05, 0, ZF, 'concF');
-      b(g, 0.9, TOP - 2.3, T_, 0, 2.3, ZF, 'concF');
-      [-0.075, 0.075].forEach(x => b(g, 0.012, TOP - 2.3, 0.006, x, 2.3, 7.052, 'concd'));   // 中央の細い縦目地
-      b(g, 3.3, 0.02, 0.008, 0, 2.7, 7.053, 'concd');                                           // 打継ぎ目地
+      b(g, 1.2, TOP, T_, -1.05, 0, ZF, 'sumiFront');
+      b(g, 1.2, TOP, T_, 1.05, 0, ZF, 'sumiFront');
+      b(g, 0.9, TOP - 2.3, T_, 0, 2.3, ZF, 'sumiFront');
       // ポーチ
       b(g, 0.9, PO, 1.15, 0, 0, 6.475, 'slate');
       b(g, 0.9, 0.09, 0.32, 0, 0, 7.2, 'slate');
@@ -160,6 +214,18 @@
       b(g, 1.0, 2.38, 0.9, -0.97, FL2 + 0.015, -6.42, 'oak');      // 奥の寝室の物入
       b(g, 1.0, 0.28, 2.0, 0.9, FL2 + 0.015, -4.4, 'oakd');
       b(g, 0.96, 0.14, 1.96, 0.9, FL2 + 0.295, -4.4, 'shoji');
+
+      /* ── 灯り ── */
+      K.lamp(g, -0.2, C1 - 0.55, 4.3, { cord: 0.55 });
+      K.lamp(g, -0.35, FL1 + 1.65, -3.85, { cord: C1 - FL1 - 1.65, i: 0.6 });
+      K.lamp(g, 0, C2 - 0.08, 4.4, { r: 0.05, i: 0.4 });
+      K.lamp(g, 0, C2 - 0.08, -4.4, { r: 0.05, i: 0.4 });
+
+      /* ── まわりの街並み（配置は推定） ── */
+      nagaya(g, 1); nagaya(g, -1);
+      b(g, 13.5, 0.06, 6, 0, -0.06, 10.05, 'asphalt', { ctx: 1 });
+      c(g, 0.14, 8.2, 3.2, 0, 7.9, 'concd', { ctx: 1, rt: 0.1, seg: 10 });
+      b(g, 1.5, 0.08, 0.08, 3.2, 7.4, 7.9, 'woodd', { ctx: 1 });
 
       /* ── 中庭の鉢植え ── */
       plant(g, -1.05, CT, -1.3, 1.9, { r: 0.2 });
