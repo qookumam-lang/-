@@ -227,6 +227,7 @@
     if (TOWN.live) { TOWN.pos = [W.x, W.y, W.z]; TOWN.live = false; cols = null; }
     const town = S.mode === 'town';
     stage.classList.toggle('town', town);
+    document.body.classList.toggle('townfull', town); if (!town) document.body.classList.remove('sheet');
     hero.visible = town;
     if (town) scene.add(TOWN.g); else { scene.remove(TOWN.g); built.forEach(g => { g.visible = true; g.userData.lights.forEach(l => { l.visible = true; }); }); }
     const sm = town ? (TOUCH ? 1024 : 2048) : 4096;
@@ -938,6 +939,7 @@
   const lotAt = (x, z) => TOWN.lots.find(L => { const dx = x - L.px, dz = z - L.pz, lx = L.cs * dx - L.sn * dz, lz = L.sn * dx + L.cs * dz; return lx > L.box.min.x && lx < L.box.max.x && lz > L.box.min.z && lz < L.box.max.z; });
   function jump() { if (!TOWN.air) { TOWN.air = true; TOWN.vy = 4.7; } }
   function travel(id) {
+    document.body.classList.remove('sheet');
     const L = TOWN.lots.find(l => l.id === id);
     if (!L) return;
     W.x = L.front[0]; W.z = L.front[1]; W.y = 0; TP.yaw = L.front[2]; TP.pitch = 0.15; TOWN.air = false; hero.rotation.y = TP.yaw + Math.PI; ensure(L);
@@ -950,6 +952,7 @@
     if (keys.KeyS || keys.ArrowDown) mz += 1;
     if (keys.KeyA) mx -= 1;
     if (keys.KeyD) mx += 1;
+    if (Math.abs(joy.x) > 0.25) TP.yaw -= joy.x * 1.5 * dt;          // 丸を横に倒すと向きも変わる（親指1本で歩ける）
     if (keys.ArrowLeft) TP.yaw += 1.8 * dt;
     if (keys.ArrowRight) TP.yaw -= 1.8 * dt;
     const len = Math.hypot(mx, mz);
@@ -1061,6 +1064,9 @@
   $('#jump').addEventListener('click', jump);
   $('#who').addEventListener('click', () => setHero(HERO.kind === 'girl' ? 'boy' : 'girl'));
   $('#run').addEventListener('click', e => { TOWN.run = !TOWN.run; e.currentTarget.setAttribute('aria-pressed', !!TOWN.run); });
+  $('#list').addEventListener('click', () => document.body.classList.toggle('sheet'));
+  $('#sheetx').addEventListener('click', () => document.body.classList.remove('sheet'));
+  $('#mini').addEventListener('click', e => e.currentTarget.classList.toggle('big'));
   $('#tlook').addEventListener('click', () => { if (TOWN.near) open(TOWN.near.id); });
 
   function tick(now) {
