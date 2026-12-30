@@ -715,48 +715,65 @@
   const hero = new T.Group(), HERO = { kind: '', fig: null, amp: 0, run: 0, t: 0 };
   hero.visible = false;
   scene.add(hero);
-  // 人物モデル（VRoid 公式サンプルを軽くしたもの）。読めるまでは簡易な人物で歩く
-  const AV = {};
-  function loadAvatars(base) {
-    if (!T.GLTFLoader) return;
-    K.script(base + 'avatars.js').then(() => {
-      const D = window.__AVATARS || {};
-      delete window.__AVATARS;
-      return Promise.all(Object.entries(D).map(([k, d]) => new Promise(res => {
-        try {
-          new T.GLTFLoader().parse(K.b64(d), '', gl => {
-            const root = gl.scene, B = {}, g = new T.Group();
-            root.traverse(o => {
-              if (o.userData.bone) B[o.userData.bone] = o;
-              if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; if (/SKIN|Face_00/.test(o.material.name)) o.material.color.setRGB(0.93, 0.74, 0.64); }
-            });
-            root.rotation.y = Math.PI;                     // VRM は -z 向き。こちらの決まり（+z が正面）に合わせる
-            g.add(root);
-            const hipY = B.hips ? B.hips.position.y : 0, r = (b, x, y, z) => { if (B[b]) B[b].rotation.set(x, y, z); };
-            g.userData.pose = (ph, amp, run, t) => {
-              const A = amp * (0.5 + run * 0.45);
-              [['left', 1], ['right', -1]].forEach(([n, sd], i) => {
-                const q = ph + i * Math.PI, sn = Math.sin(q);
-                r(n + 'UpperLeg', sn * A * (0.82 - run * 0.12) + run * amp * 0.1, 0, 0);
-                r(n + 'LowerLeg', -(Math.max(0, Math.sin(q - 1.9)) * A * (1.15 + run * 0.55) + amp * 0.05), 0, 0);
-                r(n + 'Foot', Math.max(0, -sn) * A * 0.35, 0, 0);
-                r(n + 'UpperArm', -sn * A * (0.7 + run * 0.15), 0, sd * 1.33);
-                r(n + 'LowerArm', 0, -sd * (0.12 + amp * 0.2 + run * amp * 0.95 + Math.max(0, -sn) * A * 0.3), 0);
-                r(n + 'Hand', 0, 0, sd * 0.12);
-              });
-              if (B.hips) { B.hips.position.y = hipY + Math.abs(Math.cos(ph)) * 0.025 * amp * (1 + run); B.hips.rotation.set(amp * (0.03 + run * 0.14), Math.sin(ph) * A * 0.14, 0); }
-              r('spine', Math.sin(t * 1.7) * 0.012, -Math.sin(ph) * A * 0.18, 0);
-              r('chest', 0, -Math.sin(ph) * A * 0.1, 0);
-              r('neck', 0, 0, 0);
-              r('head', -amp * run * 0.08 + Math.sin(t * 0.9) * 0.02 * (1 - amp), Math.sin(t * 0.37) * 0.14 * (1 - amp), 0);
-            };
-            g.userData.pose(0, 0, 0, 0);
-            AV[k] = g;
-            res();
-          }, () => res());
-        } catch (e) { res(); }
-      })));
-    }).then(() => { if (AV[HERO.kind]) setHero(HERO.kind); });
+  /* 人物モデル（Microsoft Rocketbox、MIT）。体は .glb、歩き・立ち姿はモーションキャプチャの動き。
+     読めるまでは簡易な人物で歩き、読めたら差し替える。通行人はさらにあとから読む */
+  const AV = {}, CLIPS = {}, CROWD = [];
+  const gltf = d => new Promise((res, rej) => { const L = new T.GLTFLoader(); if (window.MeshoptDecoder) L.setMeshoptDecoder(window.MeshoptDecoder); L.parse(K.b64(d), '', res, rej); });
+  function cloneSkinned(src) {
+    const dst = src.clone(true), a = [], b = [];
+    src.traverse(o => a.push(o)); dst.traverse(o => b.push(o));
+    const map = new Map(a.map((o, i) => [o, b[i]]));
+    b.forEach((o, i) => { if (o.isSkinnedMesh) { o.skeleton = new T.Skeleton(a[i].skeleton.bones.map(q => map.get(q)), a[i].skeleton.boneInverses); o.bind(o.skeleton, a[i].bindMatrix); } });
+    return dst;
+  }
+  function mkPerson(root, g) {                     // 骨つきの体に、動きの切り替えを持たせる
+    const grp = new T.Group(), mixer = new T.AnimationMixer(root), act = {};
+    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    grp.add(root);
+    Object.entries(CLIPS[g] || {}).forEach(([n, c]) => { act[n] = mixer.clipAction(c); });
+    const P = { g: grp, root, gender: g, mixer, act, cur: '' };
+    P.play = (n, ts) => {
+      if (!act[n]) n = 'idle';
+      if (n !== P.cur && act[n]) { act[n].reset().play(); if (act[P.cur]) act[n].crossFadeFrom(act[P.cur], 0.25, false); P.cur = n; }
+      if (act[n]) act[n].timeScale = ts || 1;
+    };
+    grp.userData.person = P;
+    P.play('idle');
+    mixer.update(0);
+    return P;
+  }
+  function loadPeople(base) {
+    if (!T.GLTFLoader || !T.AnimationMixer) return;
+    K.script(base + 'people.js').then(() => {
+      const D = window.__PEOPLE;
+      if (!D) return null;
+      delete window.__PEOPLE;
+      return Promise.all(['female', 'male'].map(g => gltf(D.anim[g]).then(r => {
+        CLIPS[g] = {};
+        r.animations.forEach(c => {
+          c.tracks.forEach(t => { if (/\.position$/.test(t.name)) { const v = t.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } } });   // その場で足踏みさせる（進む分はこちらで動かす）
+          CLIPS[g][c.name] = c;
+        });
+      }))).then(() => Promise.all(Object.entries(D.hero).map(([k, a]) => gltf(a.d).then(r => { AV[k] = mkPerson(r.scene, a.g).g; }))));
+    }).then(ok => {
+      if (AV[HERO.kind]) setHero(HERO.kind);
+      return K.script(base + 'crowd.js');
+    }).then(() => {
+      const C = window.__CROWD || [];
+      delete window.__CROWD;
+      return C.reduce((p, a) => p.then(() => gltf(a.d)).then(r => { CROWD.push({ scene: r.scene, g: a.g, used: 0 }); dressNpcs(); }), Promise.resolve());
+    }).catch(() => { /* 読めなければ簡易な人物のまま */ });
+  }
+  function dressNpcs() {                           // 読めた通行人から順に、簡易な人物と入れ替える
+    TOWN.npcs.forEach((n, i) => {
+      if (n.P || !CROWD.length) return;
+      const c = CROWD[i % CROWD.length];
+      if (i >= CROWD.length && CROWD.length < 8) return;
+      n.P = mkPerson(c.used++ ? cloneSkinned(c.scene) : c.scene, c.g);
+      n.P.play(i % 3 ? 'walk' : 'stroll');
+      n.sp = ((CLIPS[c.g][n.P.cur] || {}).userData || {}).speed || (n.P.cur === 'walk' ? 1.15 : 0.85);
+      n.f.parent.add(n.P.g); n.f.parent.remove(n.f); n.f = n.P.g;
+    });
   }
   function setHero(kind) {
     if (HERO.fig) hero.remove(HERO.fig);
@@ -769,11 +786,13 @@
   let savedHero = 'girl';
   try { savedHero = localStorage.getItem('kenchiku-hero') === 'boy' ? 'boy' : 'girl'; } catch (e) { /* 同上 */ }
   setHero(savedHero);
-  function heroAnim(dt, moving, run) {
+  function heroAnim(dt, moving, run, sp) {
     HERO.t += dt;
     HERO.amp += ((moving ? 1 : 0) - HERO.amp) * Math.min(1, dt * 9);
     HERO.run += ((moving && run ? 1 : 0) - HERO.run) * Math.min(1, dt * 6);
-    if (HERO.fig.userData.pose) HERO.fig.userData.pose(TOWN.ph, HERO.amp, HERO.run, HERO.t); else swing(HERO.fig, TOWN.ph, moving ? 0.6 : 0);
+    const P = HERO.fig.userData.person;
+    if (P) { P.play(moving ? 'walk' : 'idle', moving ? Math.min(2.4, sp / (P.gender === 'male' ? 1.01 : 1.21)) : 1); P.mixer.update(dt); P.root.rotation.x = HERO.run * 0.12; }
+    else if (HERO.fig.userData.pose) HERO.fig.userData.pose(TOWN.ph, HERO.amp, HERO.run, HERO.t); else swing(HERO.fig, TOWN.ph, moving ? 0.6 : 0);
   }
   function buildTown() {
     if (TOWN.built) return;
@@ -913,7 +932,7 @@
     if (keys.ArrowRight) TP.yaw -= 1.8 * dt;
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
-    const run = keys.ShiftLeft || keys.ShiftRight || TOWN.run, sp = TOWN.indoor ? (run ? 3 : 1.9) : run ? 9 : 4.6;
+    const run = keys.ShiftLeft || keys.ShiftRight || TOWN.run, sp = TOWN.indoor ? (run ? 2.6 : 1.5) : run ? 6.5 : 2.4;
     const sn = Math.sin(TP.yaw), cs = Math.cos(TP.yaw), dx = (sn * mz + cs * mx) * sp * dt, dz = (cs * mz - sn * mx) * sp * dt;
     const L = lotAt(W.x, W.z);
     let gy = 0;
@@ -941,8 +960,8 @@
     // 人物の向きと歩く動き
     hero.position.set(W.x, W.y, W.z);
     if (len > 0.05) { const a = Math.atan2(dx, dz); let d = a - hero.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); hero.rotation.y += d * Math.min(1, dt * 12); TOWN.ph += dt * (2.2 + sp * 1.15); }
-    heroAnim(dt, len > 0.05, run && !TOWN.indoor);
-    TOWN.npcs.forEach(n => { n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); });
+    heroAnim(dt, len > 0.05, run && !TOWN.indoor, sp);
+    TOWN.npcs.forEach(n => { n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = Math.abs(p - (n.ns ? W.z : W.x)) < 90 && Math.abs(n.c - (n.ns ? W.x : W.z)) < 90; n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
     TOWN.lots.forEach(l => { const d = Math.hypot(W.x - l.cx, W.z - l.cz) - l.rad; l.g.visible = d < 330; const on = l === L || d < 6; l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; }); if (d < nd) { nd = d; near = l; } });
@@ -1037,13 +1056,13 @@
     initPost();
     readTheme(); show(); syncUI();
     requestAnimationFrame(tick);
-    loadAvatars('assets/');
+    loadPeople('assets/');
     window.__app.ready = true;
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
   window.__meshCount = () => { let n = 0; world.traverse(o => { if (o.isMesh && o.visible) n++; }); return n; };
-  window.__app = { TOWN, TP, travel, HERO, AV, setHero, tstep: stepTown, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  window.__app = { TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
   const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/'), loadSky('assets/')]).then(() => start(saved));
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();
