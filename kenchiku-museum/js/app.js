@@ -84,7 +84,8 @@
     scene.fog = new T.Fog(0xcfd9e0, 100, 1000);
     const gc = new T.Color(themeOf(S.theme).ground);
     gc.lerp(new T.Color(0x77756f), 0.7);
-    groundMat.color.copy(gc);
+    const gd = K.ground(BASE[S.theme] || 'grass');
+    if (gd.tex) { const t = gd.tex.clone(); t.needsUpdate = true; groundMat.userData.size = gd.size; groundMat.map = t; groundMat.color.set(0xffffff); groundMat.needsUpdate = true; } else groundMat.color.copy(gc);
     padMat.color.copy(gc).lerp(new T.Color(0xffffff), 0.25);
     dirty = true;
   }
@@ -101,6 +102,9 @@
       K.bake(g);
       g.updateMatrixWorld(true);
       g.traverse(o => { if (o.isMesh && !o.userData.ctx) { all.expandByObject(o); if (!o.userData.site) bb.expandByObject(o); } if (o.userData.ctx) g.userData.hasCtx = 1; });
+      const full = new T.Box3();
+      g.traverse(o => { if (o.isMesh) full.expandByObject(o); });
+      g.userData.full = full;
       g.userData.bb = bb;
       g.userData.all = all;
       built.set(id, g);
@@ -118,6 +122,7 @@
     O.th = 0.65; O.ph = 1.12; O.max = O.r * 3.5;
     O.home = { t: center.clone(), r: O.r };
     O.rad = rad;
+    if (groundMat.map) { const k = 8000 / (groundMat.userData.size * Math.max(1, rad / 14)); groundMat.map.repeat.set(k, k); }   // 引いて見るほど模様を大きくして、縞に見えるのを防ぐ
     sun.position.copy(center).addScaledVector(SUN, rad * 3);
     sun.target.position.copy(center);
     const sc = sun.shadow.camera;
@@ -145,24 +150,57 @@
 
   /* ── 並べる ── */
   let anchors = [], curBB = null;
-  function addPad(box, x, z) {
-    const s = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
-    const m = Math.max(1.2, Math.max(s.x, s.z) * 0.08);
-    const p = new T.Mesh(new T.BoxGeometry(s.x + m * 2, 0.06, s.z + m * 2), padMat);
-    p.position.set(x + c.x, -0.045, z + c.z);
-    p.receiveShadow = true;
-    pads.add(p);
+  /* ── 敷地の地面: 建物ごとに合う地面（舗装・芝・玉砂利・林床…）を、縁をぼかした円で敷く。
+        となりの敷地やテーマ全体の地面とは境目なしにつながる ── */
+  const SET = { sumiyoshi: 'asphalt', tounoie: 'asphalt', skyhouse: 'grass', masuzawa: 'grass', karuizawa: 'grass',
+    savoye: 'grass', fallingwater: 'grass', farnsworth: 'grass', schroder: 'paving',
+    ise: 'gravel', izumo: 'gravel', horyuji: 'gravel', nandaimon: 'gravel', taian: 'grass',
+    yoyogi: 'paving', cathedral: 'paving', nmwa: 'paving', smt: 'paving', kanazawa21: 'grass', nakagin: 'asphalt',
+    parthenon: 'earth', pantheon: 'paving', hagia: 'paving' };
+  const BASE = { modern: 'grass', jhouse: 'grass', trad: 'grass', public: 'paving', west: 'earth' };
+  const fadeTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.62, '#fff'); g.addColorStop(0.8, '#888'); g.addColorStop(1, '#000');
+    x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    const t = new T.CanvasTexture(c); t.channel = 1; return t;
+  })();
+  const gmats = {};
+  function gmat(kind, soft) {
+    const k = kind + (soft ? '~' : '');
+    if (!gmats[k]) {
+      const gd = K.ground(kind);
+      gmats[k] = new T.MeshStandardMaterial({ map: gd.tex, color: gd.tex ? 0xffffff : 0xb9b4a6, roughness: 1, polygonOffset: true, polygonOffsetFactor: soft ? -1 : -2, polygonOffsetUnits: soft ? -1 : -2 });
+      if (soft) Object.assign(gmats[k], { alphaMap: fadeTex, transparent: true, depthWrite: false });
+    }
+    return gmats[k];
   }
+  function flat(geo, kind, soft, x, z, order) {            // 平らな地面の部品。模様は世界座標に合わせて敷く
+    geo.rotateX(-Math.PI / 2);
+    const P = geo.attributes.position, size = K.ground(kind).size, uv = new Float32Array(P.count * 2);
+    if (soft) geo.setAttribute('uv1', geo.attributes.uv.clone());
+    for (let i = 0; i < P.count; i++) { uv[i * 2] = (P.getX(i) + x) / size; uv[i * 2 + 1] = -(P.getZ(i) + z) / size; }
+    geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    const m = new T.Mesh(geo, gmat(kind, soft));
+    m.position.set(x, soft ? -0.075 : -0.065, z);
+    m.receiveShadow = true; m.renderOrder = order;
+    pads.add(m);
+    return m;
+  }
+  const addPlot = (x, z, r, kind) => flat(new T.CircleGeometry(r, 56), kind, true, x, z, -2);
+  const deco = new T.Group();
+  scene.add(deco);
   function show() {
     ptScene = true;
     while (world.children.length) world.remove(world.children[0]);
     while (pads.children.length) { pads.children[0].geometry.dispose(); pads.remove(pads.children[0]); }
+    while (deco.children.length) deco.remove(deco.children[0]);
     anchors = [];
     if (S.mode === 'one') {
       const g = model(S.bid), bb = g.userData.bb;
-      g.position.set(0, 0, 0);
+      g.position.set(0, 0, 0); g.rotation.y = 0;
       world.add(g);
-      addPad(g.userData.all, 0, 0);
+      { const f = g.userData.full, fs = f.getSize(new T.Vector3()), fc = f.getCenter(new T.Vector3()); addPlot(fc.x, fc.z, Math.hypot(fs.x, fs.z) * 0.95 + 4, SET[S.bid] || 'grass'); }
       curBB = bb;
       const s = bb.getSize(new T.Vector3()), c = bb.getCenter(new T.Vector3());
       person.visible = true;
@@ -170,39 +208,35 @@
       frame(new T.Vector3(c.x, s.y * 0.42, c.z), Math.max(Math.hypot(s.x, s.z) / 2, s.y * 0.62) * 1.08);
     } else {
       person.visible = false;
-      const items = inTheme(S.theme).map(d => { const g = model(d.id), a = g.userData.all, s = a.getSize(new T.Vector3()); return { d, g, a, w: s.x, dp: s.z }; });
-      const maxW = Math.max(...items.map(i => i.w)), gap = Math.min(16, Math.max(3, maxW * 0.14));
-      const area = items.reduce((n, i) => n + (i.w + gap) * (i.dp + gap), 0);
-      const limit = Math.max(maxW + gap, Math.sqrt(area) * 1.55);
-      const rows = [[]];
-      let rw = 0;
-      items.forEach(it => {
-        if (rw > 0 && rw + it.w > limit) { rows.push([]); rw = 0; }
-        rows[rows.length - 1].push(it);
-        rw += it.w + gap;
-      });
+      /* 中央の広場を囲んで建物を並べる。どの建物も広場に正面を向け、環状の園路と枝道でつなぐ */
+      const items = inTheme(S.theme).map(d => { const g = model(d.id), f = g.userData.full, s = f.getSize(new T.Vector3()); return { d, g, c: f.getCenter(new T.Vector3()), r: Math.hypot(s.x, s.z) / 2, dp: s.z }; });
+      const maxR = Math.max(...items.map(i => i.r)), gap = Math.max(3, (items.reduce((n, i) => n + i.r, 0) / items.length) * 0.3);
+      const ARC = 5.3, need = items.reduce((n, i) => n + 2 * i.r + gap, 0);
+      const R = Math.max(need / ARC, maxR * 1.25 + 4);
+      const pw = Math.min(7, Math.max(1.6, R * 0.035));                       // 園路の幅
+      const Rp = Math.max(R * 0.3, R - Math.max(...items.map(i => i.dp / 2)) - pw * 2.2);
+      const pathKind = BASE[S.theme] === 'paving' ? 'gravel' : BASE[S.theme] === 'earth' ? 'paving' : 'path';
       const total = new T.Box3();
-      let z = 0;
-      rows.forEach(row => {
-        const depth = Math.max(...row.map(i => i.dp)), width = row.reduce((n, i) => n + i.w, 0) + gap * (row.length - 1);
-        let x = -width / 2;
-        row.forEach(it => {
-          const c = it.a.getCenter(new T.Vector3());
-          const px = x + it.w / 2 - c.x, pz = z + depth / 2 - c.z;
-          it.g.position.set(px, 0, pz);
-          world.add(it.g);
-          addPad(it.a, px, pz);
-          const bb = it.g.userData.bb;
-          anchors.push({ id: it.d.id, p: new T.Vector3(px + (bb.min.x + bb.max.x) / 2, bb.max.y, pz + (bb.min.z + bb.max.z) / 2) });
-          total.union(it.a.clone().translate(it.g.position));
-          x += it.w + gap;
-        });
-        z += depth + gap;
+      let th = Math.PI - need / R / 2;
+      items.forEach((it, n) => {
+        th += (it.r + gap / 2) / R;
+        const sn = Math.sin(th), cs = Math.cos(th), px = R * sn, pz = R * cs, ph = th + Math.PI;
+        it.g.rotation.y = ph;
+        it.g.position.set(px - (it.c.x * Math.cos(ph) + it.c.z * Math.sin(ph)), 0, pz - (-it.c.x * Math.sin(ph) + it.c.z * Math.cos(ph)));
+        world.add(it.g);
+        if ((SET[it.d.id] || 'grass') !== BASE[S.theme]) addPlot(px, pz, it.r * 1.25 + 3, SET[it.d.id]);
+        const front = R - it.dp / 2, len = front - Rp;                           // 園路から正面までの枝道
+        if (len > 0.5) { const sp = flat(new T.PlaneGeometry(pw * 0.8, len + pw), pathKind, false, 0, 0, -1); sp.rotation.y = th; sp.position.set((Rp + len / 2) * sn, -0.06, (Rp + len / 2) * cs); }
+        anchors.push({ id: it.d.id, p: new T.Vector3(px, it.g.userData.bb.max.y, pz) });
+        total.expandByPoint(new T.Vector3(px - it.r, 0, pz - it.r)).expandByPoint(new T.Vector3(px + it.r, it.g.userData.bb.max.y, pz + it.r));
+        th += (it.r + gap / 2) / R;
       });
+      flat(new T.RingGeometry(Rp - pw / 2, Rp + pw / 2, 96, 1), pathKind, false, 0, 0, -1);
+      total.expandByPoint(new T.Vector3(0, 0, R * 0.9));
       curBB = total;
       const s = total.getSize(new T.Vector3()), c = total.getCenter(new T.Vector3());
-      const rad = (Math.hypot(s.x, s.z) / 2) * 1.2;
-      frame(new T.Vector3(c.x, s.y * 0.2 + rad * 0.16, c.z), rad);
+      const rad = (Math.hypot(s.x, s.z) / 2) * 0.8;
+      frame(new T.Vector3(c.x, s.y * 0.2 + rad * 0.1, c.z), rad);
     }
     applyVis();
     drawLabels();
@@ -211,7 +245,7 @@
   function applyVis() {
     ptScene = true;
     const one = S.mode === 'one', hide = one && S.roofOff && !S.walk;
-    world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = one && S.ctx; });
+    world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = S.ctx; });
     const n = K.clip.normal, bb = curBB;
     if (!one || S.walk || S.cut === 'off' || !bb) { n.set(-1, 0, 0); K.clip.constant = 1e6; }
     else if (S.cut === 'x') { n.set(-1, 0, 0); K.clip.constant = bb.max.x + (bb.min.x - bb.max.x) * S.cutv; }

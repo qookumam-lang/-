@@ -39,7 +39,7 @@
   /* 実写スキャン素材（Poly Haven, CC0）。起動前に K.preload() で読み込む */
   const IMG = {};
   K.preload = function (base) {
-    const names = ['conc', 'roof', 'roof_n', 'planks', 'planks_n', 'asphalt', 'asphalt_n', 'wood', 'plaster'];
+    const names = ['conc', 'roof', 'roof_n', 'planks', 'planks_n', 'asphalt', 'asphalt_n', 'wood', 'plaster', 'g_grass', 'g_gravel', 'g_path', 'g_paving', 'g_earth'];
     return Promise.all(names.map(n => new Promise(res => {
       const im = new Image();
       im.onload = () => { IMG[n] = im; res(); };
@@ -480,6 +480,13 @@
     g.add(q);
     return true;
   }
+  // 地面用の実写素材（kind → [画像名, 1枚の実寸m]）
+  const GROUND = { asphalt: ['asphalt', 3], grass: ['g_grass', 2], gravel: ['g_gravel', 2], path: ['g_path', 2.2], paving: ['g_paving', 1.8], earth: ['g_earth', 1.5] }, gcache = {};
+  K.ground = function (kind) {
+    const d = GROUND[kind] || GROUND.grass;
+    if (!gcache[kind]) gcache[kind] = { tex: IMG[d[0]] ? asTex(IMG[d[0]], true) : null, size: d[1] };
+    return gcache[kind];
+  };
   K.plant0 = function (g, x, y, z, h, o) {
     const r = (o && o.r) || 0.16;
     K.cyl(g, r, r * 1.6, x, y, z, 'tsuchi', { rt: r * 1.2, seg: 12 });

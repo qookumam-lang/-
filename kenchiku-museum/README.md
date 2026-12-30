@@ -58,3 +58,19 @@ js/app.js         視点操作・並べ方・断面・室内ウォーク
 `assets/` の空（Crosswalk）、質感（plaster_grey_04, grey_roof_tiles_02, black_painted_planks, asphalt_02, wood_floor, white_plaster_02）、
 鉢植えの3Dモデル（potted_plant_02, potted_plant_04）は Poly Haven (https://polyhaven.com) の CC0 素材。
 読み込めない場合は手描きの模様と簡易な形に自動で切り替わる。
+
+## テーマ空間
+
+中央の広場を囲んで建物を環状に並べ、どの建物も広場に正面を向ける。建物ごとに合う地面（舗装・芝・玉砂利・敷石・土）を
+縁をぼかした円で敷き、テーマ全体の地面と境目なしにつなぐ。環状の園路と枝道で各建物の正面を結ぶ。
+地面の割り当ては `js/app.js` の `SET`（建物ごと）と `BASE`（テーマごと）。
+
+## 歩行
+
+`solid: true` の建物（作り込み版）では、床に足がつき、35cm までの段差を登り、壁・ガラス・家具で止まる。
+扉は `K.door()` で登録した範囲だけ通り抜けられる。それ以外の建物は従来どおり自由に動ける。
+
+## 配信上の注意
+
+artifact の配信は `.hdr` と `.gltf` を拒否する（415）。空の HDR と鉢植えモデルは `tools/pack-assets.py` で
+`assets/sky_hdr.js` と `assets/plants.js`（base64）に詰めてある。
