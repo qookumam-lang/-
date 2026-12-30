@@ -11,7 +11,8 @@
 
   /* ── three.js の舞台 ── */
   const R = new T.WebGLRenderer({ canvas: cv, antialias: true });
-  R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  R.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2));
   R.shadowMap.enabled = true;
   R.shadowMap.type = T.PCFSoftShadowMap;
   R.localClippingEnabled = true;
@@ -113,7 +114,7 @@
       g.userData.lights = [];
       g.traverse(o => { if (o.isPointLight) g.userData.lights.push(o); });
       g.userData.full = full;
-      batch(g, bb);
+      batch(g, bb, !!K.byId[id].solid);
       g.userData.bb = bb;
       g.userData.all = all;
       built.set(id, g);
@@ -228,14 +229,15 @@
     stage.classList.toggle('town', town);
     hero.visible = town;
     if (town) scene.add(TOWN.g); else { scene.remove(TOWN.g); built.forEach(g => { g.visible = true; g.userData.lights.forEach(l => { l.visible = true; }); }); }
-    if (sun.shadow.mapSize.x !== (town ? 2048 : 4096)) { sun.shadow.mapSize.set(town ? 2048 : 4096, town ? 2048 : 4096); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    const sm = town ? (TOUCH ? 1024 : 2048) : 4096;
+    if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     if (town) {
       buildTown();
       person.visible = false;
-      TOWN.lots.forEach(L => { L.g.position.set(L.px, 0, L.pz); L.g.rotation.y = L.rot; L.g.userData.tw = L.wide; world.add(L.g); });
-      world.updateMatrixWorld(true);
       curBB = null;
       W.x = TOWN.pos[0]; W.y = TOWN.pos[1]; W.z = TOWN.pos[2];
+      TOWN.lots.forEach(L => { L.g = null; L.cols = null; });
+      TOWN.lots.filter(L => lotDist(L) < 45).forEach(ensure);
       TOWN.live = true; TOWN.near = undefined; TOWN.colLot = null;
       if (groundMat.map) { const k = 8000 / groundMat.userData.size; groundMat.map.repeat.set(k, k); }
     } else if (S.mode === 'one') {
@@ -286,7 +288,7 @@
   }
   /* 描画の軽量化: 同じ素材・同じ表示条件の部品を1つにまとめて描く（部品数が数百→数十になる）。
      もとの部品は画面には出さず、歩行の当たり判定用に取っておく */
-  function batch(g, bb) {
+  function batch(g, bb, keepCol) {
     const col = [], groups = new Map(), v = new T.Vector3(), nm = new T.Matrix3();
     const list = [], cb = new T.Box3();
     const cell = o => {                       // 文脈は建物のどちら側にあるかで分けてまとめる（視線をさえぎる側だけ隠せるように）
@@ -312,7 +314,7 @@
       }
       o.matrixAutoUpdate = false; o.matrix.copy(M); o.matrixWorld.copy(M);
       o.parent.remove(o);
-      col.push(o);
+      if (keepCol && !u.noCollide && !u.far) col.push(o);
     });
     groups.forEach(G => {
       const geo = new T.BufferGeometry(), o = G.src;
@@ -726,11 +728,11 @@
     b.forEach((o, i) => { if (o.isSkinnedMesh) { o.skeleton = new T.Skeleton(a[i].skeleton.bones.map(q => map.get(q)), a[i].skeleton.boneInverses); o.bind(o.skeleton, a[i].bindMatrix); } });
     return dst;
   }
-  function mkPerson(root, g) {                     // 骨つきの体に、動きの切り替えを持たせる
+  function mkPerson(root, g, npc) {                     // 骨つきの体に、動きの切り替えを持たせる
     const grp = new T.Group(), mixer = new T.AnimationMixer(root), act = {};
-    root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    root.traverse(o => { if (o.isMesh) { o.castShadow = !npc; o.frustumCulled = false; } });
     grp.add(root);
-    Object.entries(CLIPS[g] || {}).forEach(([n, c]) => { act[n] = mixer.clipAction(c); });
+    Object.entries(CLIPS[g + '!'] || {}).forEach(([n, c]) => { act[n] = mixer.clipAction(c); });
     const P = { g: grp, root, gender: g, mixer, act, cur: '' };
     P.play = (n, ts) => {
       if (!act[n]) n = 'idle';
@@ -742,42 +744,44 @@
     mixer.update(0);
     return P;
   }
+  const got = (base, file, key) => (window.__P && window.__P[key] ? Promise.resolve() : K.script(base + file)).then(() => { const v = (window.__P || {})[key]; if (v) delete window.__P[key]; return v; });
+  function clipsFor(base, g) {                      // 立ち姿・歩きなどの動き（男女別）
+    if (!CLIPS[g]) CLIPS[g] = got(base, 'p_anim_' + g + '.js', 'anim_' + g).then(d => gltf(d)).then(r => {
+      const o = {};
+      r.animations.forEach(c => {
+        c.tracks.forEach(t => { if (/\.position$/.test(t.name)) { const v = t.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } } });   // その場で足踏みさせる（進む分はこちらで動かす）
+        o[c.name] = c;
+      });
+      CLIPS[g + '!'] = o;
+    });
+    return CLIPS[g];
+  }
+  function loadHero(base, kind) {
+    if (AV[kind] || !T.GLTFLoader || !T.AnimationMixer) return Promise.resolve();
+    return got(base, 'p_hero_' + kind + '.js', kind).then(a => clipsFor(base, a.g).then(() => gltf(a.d)).then(r => { AV[kind] = mkPerson(r.scene, a.g).g; if (HERO.kind === kind) setHero(kind); })).catch(() => { /* 読めなければ簡易な人物のまま */ });
+  }
   function loadPeople(base) {
-    if (!T.GLTFLoader || !T.AnimationMixer) return;
-    K.script(base + 'people.js').then(() => {
-      const D = window.__PEOPLE;
-      if (!D) return null;
-      delete window.__PEOPLE;
-      return Promise.all(['female', 'male'].map(g => gltf(D.anim[g]).then(r => {
-        CLIPS[g] = {};
-        r.animations.forEach(c => {
-          c.tracks.forEach(t => { if (/\.position$/.test(t.name)) { const v = t.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } } });   // その場で足踏みさせる（進む分はこちらで動かす）
-          CLIPS[g][c.name] = c;
-        });
-      }))).then(() => Promise.all(Object.entries(D.hero).map(([k, a]) => gltf(a.d).then(r => { AV[k] = mkPerson(r.scene, a.g).g; }))));
-    }).then(ok => {
-      if (AV[HERO.kind]) setHero(HERO.kind);
-      return K.script(base + 'crowd.js');
-    }).then(() => {
-      const C = window.__CROWD || [];
-      delete window.__CROWD;
-      return C.reduce((p, a) => p.then(() => gltf(a.d)).then(r => { CROWD.push({ scene: r.scene, g: a.g, used: 0 }); dressNpcs(); }), Promise.resolve());
-    }).catch(() => { /* 読めなければ簡易な人物のまま */ });
+    loadHero(base, HERO.kind).then(() => new Promise(res => setTimeout(res, 2500))).then(() => {
+      let p = Promise.resolve();
+      for (let i = 0; i < (TOUCH ? 4 : 6); i++) p = p.then(() => got(base, 'p_c' + i + '.js', 'c' + i)).then(a => a && clipsFor(base, a.g).then(() => gltf(a.d)).then(r => { CROWD.push({ scene: r.scene, g: a.g, used: 0 }); dressNpcs(); })).then(() => new Promise(res => setTimeout(res, 400)));
+      return p;
+    }).catch(() => { /* 通行人は簡易な人物のまま */ });
   }
   function dressNpcs() {                           // 読めた通行人から順に、簡易な人物と入れ替える
     TOWN.npcs.forEach((n, i) => {
       if (n.P || !CROWD.length) return;
       const c = CROWD[i % CROWD.length];
-      if (i >= CROWD.length && CROWD.length < 8) return;
-      n.P = mkPerson(c.used++ ? cloneSkinned(c.scene) : c.scene, c.g);
+      if (i >= CROWD.length && CROWD.length < (TOUCH ? 4 : 6)) return;
+      n.P = mkPerson(c.used++ ? cloneSkinned(c.scene) : c.scene, c.g, 1);
       n.P.play(i % 3 ? 'walk' : 'stroll');
-      n.sp = ((CLIPS[c.g][n.P.cur] || {}).userData || {}).speed || (n.P.cur === 'walk' ? 1.15 : 0.85);
+      n.sp = n.P.cur === 'walk' ? 1.15 : 0.85;
       n.f.parent.add(n.P.g); n.f.parent.remove(n.f); n.f = n.P.g;
     });
   }
   function setHero(kind) {
     if (HERO.fig) hero.remove(HERO.fig);
     HERO.kind = kind;
+    if (!AV[kind] && TOWN.built) loadHero('assets/', kind);
     HERO.fig = AV[kind] || (K.character ? K.character(kind) : figure([0x2a5db0, 0x3a3f4a, 0xf2c230]));
     hero.add(HERO.fig);
     try { localStorage.setItem('kenchiku-hero', kind); } catch (e) { /* 保存できなくても動く */ }
@@ -810,7 +814,8 @@
     K.list.forEach(d => { if (!used.has(d.id)) DIST[1].ids.push(d.id); });
     let z = 0, prevN = 0, X = 0;
     DIST.forEach((D, di) => {
-      const lots = D.ids.map(id => { const g = model(id), bx = D.wide ? g.userData.wide : g.userData.full; return { id, g, D, bx, wide: D.wide ? 1 : 0, w: bx.max.x - bx.min.x + 5, d: bx.max.z - bx.min.z + 5, solid: !!K.byId[id].solid }; });
+      const B3 = a => new T.Box3(new T.Vector3(a[0], a[1], a[2]), new T.Vector3(a[3], a[4], a[5]));
+      const lots = D.ids.filter(id => K.townLots[id]).map(id => { const z0 = K.townLots[id], bx = B3(D.wide ? z0.wide : z0.full); return { id, g: null, hb: B3(z0.bb), D, bx, wide: D.wide ? 1 : 0, w: bx.max.x - bx.min.x + 5, d: bx.max.z - bx.min.z + 5, solid: !!K.byId[id].solid }; });
       const Q = [{ sx: -1, n: 1 }, { sx: 1, n: 1 }, { sx: -1, n: 0 }, { sx: 1, n: 0 }];
       Q.forEach(q => { q.x = AV + 5; q.items = []; });
       lots.slice().sort((a, c) => c.w - a.w).forEach(L => { const q = Q.reduce((a, c) => (a.x <= c.x ? a : c)); q.items.push(L); L.q = q; L.off = q.x; q.x += L.w + 8; });
@@ -825,11 +830,9 @@
         const zc = q.n ? z - ST - L.d / 2 : z + ST + L.d / 2;
         L.rect = [cx - L.w / 2, cx + L.w / 2, zc - L.d / 2, zc + L.d / 2];
         L.cx = cx; L.cz = zc; L.rad = Math.hypot(L.w, L.d) / 2;
-        const hb = L.g.userData.bb, hx = (hb.min.x + hb.max.x) / 2;
+        const hb = L.hb, hx = (hb.min.x + hb.max.x) / 2;
         L.front = [L.px + hx * L.cs, q.n ? z - ST + 1.2 : z + ST - 1.2, q.n ? 0 : Math.PI];
         L.box = bx.clone().expandByScalar(0.4);
-        L.cols = L.g.userData.col.filter(o => { const u = o.userData; return !u.noCollide && !u.far && (!u.ctx || L.wide || u.near); });
-        L.doors = L.g.userData.doors || [];
         const kind = SET[L.id] || 'grass';
         if (kind !== 'grass' && !L.wide) strip(L.w, L.d, kind, cx, zc, -0.062);
         TOWN.lots.push(L);
@@ -879,7 +882,7 @@
     });
     // 木: 並木・社寺の杜・公園・郊外の森
     const free = (x, zz, m) => !TOWN.lots.some(L => x > L.rect[0] - m && x < L.rect[1] + m && zz > L.rect[2] - m && zz < L.rect[3] + m) && !TOWN.roads.some(R => x > R[0] - 1 && x < R[1] + 1 && zz > R[2] - 1 && zz < R[3] + 1) && !TOWN.blocks.some(B => x > B[0] - 2 && x < B[1] + 2 && zz > B[2] - 2 && zz < B[3] + 2);
-    for (let zz = z0 - 6; zz > z1 + 6; zz -= 17) [-1, 1].forEach(e => { const x = e * (AV + 2.6); if (free(x, zz, 1)) K.tree(tg, x, 0, zz, 7 + r() * 2, { r: 2.4, seed: Math.round(zz * 3 + e) }); });
+    for (let zz = z0 - 6; zz > z1 + 6; zz -= 17) [-1, 1].forEach(e => { const x = e * (AV + 2.6); if (free(x, zz, 1)) K.tree(tg, x, 0, zz, 7 + r() * 2, { r: 2.4, seed: Math.round(zz * 3 + e), lite: 1 }); });
     DIST.forEach(D => {
       const n = D.fill === 'forest' ? 90 : D.fill === 'tree' ? 34 : 8;
       for (let i = 0, k = 0; i < n && k < n * 6; k++) {
@@ -887,14 +890,14 @@
         if (!free(x, zz, D.fill === 'forest' ? 0.5 : 3)) continue;
         i++;
         const h = D.fill === 'forest' ? 11 + r() * 8 : 6 + r() * 6;
-        K.tree(tg, x, 0, zz, h, r() < (D.fill === 'forest' ? 0.45 : 0.15) ? { kind: 'conifer', seed: i * 7 + 1 } : { r: h * 0.3, seed: i * 7 + 2 });
+        K.tree(tg, x, 0, zz, h, r() < (D.fill === 'forest' ? 0.45 : 0.15) ? { kind: 'conifer', seed: i * 7 + 1, lite: 1 } : { r: h * 0.3, seed: i * 7 + 2, lite: 1 });
       }
     });
     K.bake(tg);
     tg.updateMatrixWorld(true);
     const keep = tg.children.filter(o => o.userData.keep);
     keep.forEach(o => tg.remove(o));
-    batch(tg, new T.Box3(new T.Vector3(-1e5, -1e5, -1e5), new T.Vector3(1e5, 1e5, 1e5)));
+    batch(tg, new T.Box3(new T.Vector3(-1e5, -1e5, -1e5), new T.Vector3(1e5, 1e5, 1e5)), false);
     keep.forEach(o => tg.add(o));
     // 集めるもの: 作り込んだ建物の各部屋に「見どころの印」、通りに「かけら」
     const put = (x, y, zz, kind, lot, name) => TOWN.items.push({ x, y, z: zz, kind, lot, name });
@@ -913,12 +916,31 @@
     TOWN.roads.forEach((R, ri) => { const w = R[1] - R[0], l = R[3] - R[2], ns = l > w; [-1, 1].forEach((e, k) => { const f = figure(cols[(ri * 2 + k) % cols.length].concat([0, [0x2b2320, 0x5a4636, 0x8c8c8c][(ri + k) % 3]])); tg.add(f); TOWN.npcs.push({ f, ns, a: ns ? R[2] + 3 : R[0] + 3, b: ns ? R[3] - 3 : R[1] - 3, c: ns ? e * (AV - 1.1) : (R[2] + R[3]) / 2 + e * (ST - 1.1), t: r(), dir: e, sp: 1.1 + r() * 0.5, ph: r() * 6 }); }); });
   }
 
+  // 建物は近づいたときに作り、遠く離れたら手放す（起動を軽く、記憶域を小さく保つ）
+  const lotDist = L => Math.hypot(Math.max(L.rect[0] - W.x, 0, W.x - L.rect[1]), Math.max(L.rect[2] - W.z, 0, W.z - L.rect[3]));
+  function ensure(L) {
+    if (L.g) return;
+    const g = model(L.id);
+    g.position.set(L.px, 0, L.pz); g.rotation.y = L.rot; g.userData.tw = L.wide;
+    world.add(g); g.updateMatrixWorld(true);
+    L.g = g;
+    L.cols = g.userData.col.filter(o => { const u = o.userData; return !u.ctx || L.wide || u.near; });
+    L.doors = g.userData.doors || [];
+    applyVis();
+  }
+  function drop(L) {
+    if (!L.g) return;
+    world.remove(L.g);
+    L.g.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    built.delete(L.id);
+    L.g = null; L.cols = null;
+  }
   const lotAt = (x, z) => TOWN.lots.find(L => { const dx = x - L.px, dz = z - L.pz, lx = L.cs * dx - L.sn * dz, lz = L.sn * dx + L.cs * dz; return lx > L.box.min.x && lx < L.box.max.x && lz > L.box.min.z && lz < L.box.max.z; });
   function jump() { if (!TOWN.air) { TOWN.air = true; TOWN.vy = 4.7; } }
   function travel(id) {
     const L = TOWN.lots.find(l => l.id === id);
     if (!L) return;
-    W.x = L.front[0]; W.z = L.front[1]; W.y = 0; TP.yaw = L.front[2]; TP.pitch = 0.15; TOWN.air = false; hero.rotation.y = TP.yaw + Math.PI;
+    W.x = L.front[0]; W.z = L.front[1]; W.y = 0; TP.yaw = L.front[2]; TP.pitch = 0.15; TOWN.air = false; hero.rotation.y = TP.yaw + Math.PI; ensure(L);
   }
   let toastT = 0;
   function toast(t, big) { const e = $('#toast'); e.textContent = t; e.className = big ? 'show big' : 'show'; clearTimeout(toastT); toastT = setTimeout(() => { e.className = ''; }, big ? 4200 : 2200); }
@@ -937,7 +959,7 @@
     const L = lotAt(W.x, W.z);
     let gy = 0;
     TOWN.act = L;
-    if (L && L.solid) {
+    if (L && L.solid && L.g) {
       cols = L.cols; doors = L.doors;
       const ox = W.x - L.px, oz = W.z - L.pz;
       W.x = L.cs * ox - L.sn * oz; W.z = L.sn * ox + L.cs * oz;
@@ -964,8 +986,22 @@
     TOWN.npcs.forEach(n => { n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = Math.abs(p - (n.ns ? W.z : W.x)) < 90 && Math.abs(n.c - (n.ns ? W.x : W.z)) < 90; n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
-    TOWN.lots.forEach(l => { const d = Math.hypot(W.x - l.cx, W.z - l.cz) - l.rad; l.g.visible = d < 330; const on = l === L || d < 6; l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; }); if (d < nd) { nd = d; near = l; } });
-    if (nd > 16) near = null;
+    let want = null, wd = 1e9;
+    TOWN.lots.forEach(l => {
+      const d = lotDist(l);
+      if (d < nd) { nd = d; near = l; }
+      if (!l.g) { if (d < 210 && d < wd) { wd = d; want = l; } return; }
+      if (d > 360) { drop(l); return; }
+      l.g.visible = d < 250;
+      const on = l === L || d < 6;
+      l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; });
+    });
+    // 1こまに1棟だけ。作る前のこまで「読み込み中」を出しておく
+    const tl = $('#tload');
+    if (TOWN.pend && !TOWN.pend.g) { ensure(TOWN.pend); TOWN.pend = null; }
+    else if (want && (TOWN.cool = (TOWN.cool || 0) - dt) <= 0) { TOWN.pend = want; TOWN.cool = 0.25; }
+    tl.hidden = !TOWN.pend;
+    if (nd > 9) near = null;
     if (near !== TOWN.near) {
       TOWN.near = near;
       if (near) {
@@ -989,19 +1025,19 @@
   function townCam() {
     const L = TOWN.act, hy = W.y + 1.5, cp = Math.cos(TP.pitch), ex = Math.sin(TP.yaw) * cp, ey = Math.sin(TP.pitch), ez = Math.cos(TP.yaw) * cp;
     let want = TOWN.indoor ? Math.min(TP.dist, 2.8) : TP.dist;
-    if (L && L.solid && cols) { const h = probe(TOWN.lx, hy, TOWN.lz, L.cs * ex - L.sn * ez, ey, L.sn * ex + L.cs * ez, want + 0.3); if (h) want = Math.max(0, h.distance - 0.3); }
+    if (L && L.solid && L.g && cols) { const h = probe(TOWN.lx, hy, TOWN.lz, L.cs * ex - L.sn * ez, ey, L.sn * ex + L.cs * ez, want + 0.3); if (h) want = Math.max(0, h.distance - 0.3); }
     TP.d += (want - TP.d) * (want < TP.d ? 1 : 0.12);
     const fp = TP.d < 0.9;                          // 壁が近い室内では、自分の目線に切り替わる
     hero.visible = !fp;
     cam.fov = fp ? 72 : 58;
     if (fp) cam.position.set(W.x, hy + 0.02, W.z); else cam.position.set(W.x + ex * TP.d, Math.max(W.y + 0.3, hy + ey * TP.d), W.z + ez * TP.d);
     cam.rotation.set(-TP.pitch, TP.yaw, 0);
-    cam.near = fp ? 0.05 : 0.15; cam.far = 1600;
-    scene.fog.near = 160; scene.fog.far = 560;
+    cam.near = fp ? 0.05 : 0.15; cam.far = 700;
+    scene.fog.near = 90; scene.fog.far = 250;
     sun.position.set(W.x, W.y, W.z).addScaledVector(SUN, 160);
     sun.target.position.set(W.x, W.y, W.z);
     const sc = sun.shadow.camera;
-    if (sc.right !== 60) { sc.left = sc.bottom = -60; sc.right = sc.top = 60; sc.near = 20; sc.far = 420; sc.updateProjectionMatrix(); }
+    if (sc.right !== 48) { sc.left = sc.bottom = -48; sc.right = sc.top = 48; sc.near = 20; sc.far = 420; sc.updateProjectionMatrix(); }
     cam.updateProjectionMatrix();
   }
   function townHud() {
@@ -1057,12 +1093,14 @@
     readTheme(); show(); syncUI();
     requestAnimationFrame(tick);
     loadPeople('assets/');
+    const bt = $('#boot'); if (bt) bt.remove();
     window.__app.ready = true;
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
   window.__meshCount = () => { let n = 0; world.traverse(o => { if (o.isMesh && o.visible) n++; }); return n; };
-  window.__app = { TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
-  const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/'), loadSky('assets/')]).then(() => start(saved));
+  window.__app = { R, TOWN, TP, travel, HERO, AV, CROWD, setHero, tstep: stepTown, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  const T0 = performance.now(), tm = window.__tm = {};
+  const boot = saved => Promise.all([K.preload('assets/').then(() => { tm.img = performance.now() - T0; }), K.loadModels('assets/').then(() => { tm.plants = performance.now() - T0; }), loadSky('assets/').then(() => { tm.sky = performance.now() - T0; })]).then(() => { start(saved); tm.start = performance.now() - T0; });
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();

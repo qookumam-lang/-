@@ -533,11 +533,11 @@
       idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
     };
     if (con) {
-      const n = Math.round(Math.min(420, 150 + h * 16));
+      const n = Math.round(Math.min(420, 150 + h * 16) * (o.lite ? 0.4 : 1));
       for (let i = 0; i < n; i++) {
         const t = Math.pow(r(), 0.8), yy = h * (0.28 + 0.72 * t), rr = R * (1 - t) * (0.25 + 0.75 * Math.sqrt(r())) + 0.1, a = r() * 6.283;
         const nx = Math.cos(a), nz = Math.sin(a), l = Math.hypot(nx, 0.5, nz);
-        card(nx * rr, yy - rr * 0.25, nz * rr, R * (0.34 + r() * 0.2) * (1.15 - t * 0.6), nx / l, 0.5 / l, nz / l);
+        card(nx * rr, yy - rr * 0.25, nz * rr, R * (0.34 + r() * 0.2) * (1.15 - t * 0.6) * (o.lite ? 1.45 : 1), nx / l, 0.5 / l, nz / l);
       }
     } else {
       const lobes = [[0, 0, 0, 1]];                           // いくつかの丸いかたまりを重ねて、いびつな樹冠にする
@@ -546,12 +546,12 @@
         const me = new T.Mesh(new T.CylinderGeometry(tr * 0.16, tr * 0.42, 1, 6), barkMat), A = new T.Vector3(0, th * 0.78, 0), B = new T.Vector3(l[0], cy + l[1], l[2]), d = B.clone().sub(A);
         me.scale.y = d.length(); me.position.copy(A).addScaledVector(d, 0.5); me.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); part(me, 0);
       });
-      const n = Math.round(Math.min(520, 170 + R * R * 26));
+      const n = Math.round(Math.min(520, 170 + R * R * 26) * (o.lite ? 0.4 : 1));
       for (let i = 0; i < n; i++) {
         const l = lobes[Math.floor(r() * lobes.length)], a = r() * 6.283, u = r() * 2 - 1, k = Math.sqrt(1 - u * u), rr = R * l[3] * (0.55 + 0.45 * Math.cbrt(r()));
         const dx = Math.cos(a) * k, dy = u, dz = Math.sin(a) * k;
         const px = l[0] + dx * rr, py = l[1] + dy * rr * 0.78, pz = l[2] + dz * rr, nl = Math.hypot(px, py + R * 0.3, pz) || 1;
-        card(px, cy + py, pz, R * (0.2 + r() * 0.13), px / nl, (py + R * 0.3) / nl, pz / nl);
+        card(px, cy + py, pz, R * (0.2 + r() * 0.13) * (o.lite ? 1.45 : 1), px / nl, (py + R * 0.3) / nl, pz / nl);
       }
     }
     const geo = new T.BufferGeometry();

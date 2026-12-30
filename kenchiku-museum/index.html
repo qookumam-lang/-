@@ -71,6 +71,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #tbtn #tlook{background:var(--accent);color:#fff;border-color:transparent}
 #tbtn #run[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
 #toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-8px);padding:9px 18px;border-radius:999px;background:rgba(20,26,34,.86);color:#fff;font-size:13px;font-weight:500;opacity:0;transition:opacity .35s,transform .35s;pointer-events:none;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+#boot{position:absolute;inset:0;display:grid;place-items:center;background:var(--stage,#dfe5ea);color:var(--mute);font-size:14px;z-index:5}
+#tload{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(20,26,34,.72);color:#fff;font-size:12px;pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.big{font-size:16px;padding:12px 24px;background:rgba(29,79,216,.92)}
 #exit{position:absolute;top:12px;right:12px;padding:7px 14px;border-radius:8px;background:var(--ink);color:var(--panel);font-weight:500;font-size:13px}
@@ -121,6 +123,7 @@ h2.sub{margin-top:16px}
 <body>
 <div id="app">
   <div id="stage">
+    <div id="boot">読み込み中…</div>
     <canvas id="cv" aria-label="建築模型の3D表示。ドラッグで回転、ピンチやホイールで拡大縮小"></canvas>
     <div id="ptstat" hidden></div>
       <div id="labels"></div>
@@ -150,6 +153,7 @@ h2.sub{margin-top:16px}
         <button type="button" id="jump">ジャンプ</button>
       </div>
       <div id="toast" role="status"></div>
+      <div id="tload" hidden>建物を読み込み中…</div>
     </div>
     <div id="hud">
       <div id="floors" role="group" aria-label="立つ場所"></div>
@@ -230,6 +234,7 @@ h2.sub{margin-top:16px}
 <script src="vendor/meshopt_decoder.js"></script>
 <script src="js/kit.js"></script>
 <script src="js/char.js"></script>
+<script src="js/townlots.js"></script>
 <script src="js/buildings.js"></script>
 <script src="js/jhouse/sumiyoshi.js"></script>
 <script src="js/jhouse/tounoie.js"></script>

@@ -104,7 +104,14 @@ artifact の配信は `.hdr` と `.gltf` を拒否する（415）。空の HDR �
 ### 人物
 
 - 主役の男女と通行人は Microsoft Rocketbox（Copyright (c) 2020 Microsoft, MIT License）の人物と、同ライブラリのモーションキャプチャ（立ち姿・歩き）。
-  glTF への変換は ch-bas/rocketbox-threejs（MIT）の配布物を使った。`tools/pack-people.py` で `assets/people.js`（主役と動き）と `assets/crowd.js`（通行人）に詰める
+  glTF への変換は ch-bas/rocketbox-threejs（MIT）の配布物を使った。`tools/pack-people.py` で `assets/p_*.js` に小分けして詰める（主役2人・男女の動き・通行人6人。起動時は選んでいる主役と動きだけ読む）
 - 圧縮された形状の展開に meshoptimizer の decoder（MIT）を `vendor/meshopt_decoder.js` として同梱
 - 読み込みが済むまでは、コードで組んだ簡易な人物（`js/char.js`）で歩く
 - このライブラリに走りの動きは無いので、「走る」は歩きの動きを速めている
+
+### 軽くするための作り
+
+- 建物は起動時に全部は作らない。区画割りは `js/townlots.js`（各棟の大きさの表）で先に済ませ、近づいた棟（約210m以内）を1こまに1棟ずつ作り、約360mより離れた棟は手放す
+- 霧で約250mより先は見せない。影は人物のまわり約50m四方だけ。タッチ端末は解像度と影の細かさを下げる
+- 街の木は葉の板を4割に減らした軽い版（`K.tree` の `lite`）。通行人は軽い人物モデルで、影を落とさない
+- 建物を直して大きさが変わったら、`js/townlots.js` を作り直す（全棟を作って `userData.full / wide / bb` を書き出す）
