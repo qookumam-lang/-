@@ -1209,7 +1209,47 @@
         const lm = (col, e) => new T.MeshStandardMaterial({ color: col, roughness: 0.35, emissive: new T.Color(col), emissiveIntensity: e });
         const WALL = lm(0xf4f3ee, 0.32), FLOOR = lm(0xe9e8e2, 0.22), STEEL = 'stainless';
         const mb = (m, ...a) => { const me = b(q, ...a, 'white'); me.material = m; return me; };
-        mb(FLOOR, w, 0.17, d, 0, 0, 0); b(q, w + 5, 0.14, 3.2, 0, 0, f + 1.6, 'stonefloor'); mb(WALL, w - 0.2, 0.05, d - 0.2, 0, h, 0); b(q, w + 0.4, 0.3, d + 0.4, 0, h + 0.75, 0, 'grey');
+        // 売り物: 一つずつ形とラベルを作る（名前入り）
+        const LAB = {}, lab = (key, draw, W2, H2) => LAB[key] || (LAB[key] = (() => { const m = cv(W2 || 128, H2 || 128, draw, 0.22); m.roughness = 0.45; return m; })());
+        const txt = (x, t, cx2, cy, px, col, wgt) => { x.fillStyle = col; x.font = (wgt || 'bold ') + px + 'px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, cx2, cy); };
+        const pack = (bg, name, sub, fg) => lab('p' + bg + name + sub, (x, W3, H3) => { x.fillStyle = bg; x.fillRect(0, 0, W3, H3); x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(0, 0, W3, H3 * 0.16); x.fillStyle = fg || '#fff'; x.beginPath(); x.ellipse(W3 / 2, H3 * 0.42, W3 * 0.42, H3 * 0.2, 0, 0, 7); x.fill(); txt(x, name, W3 / 2, H3 * 0.42, name.length > 3 ? 24 : 32, bg === '#f5f1e6' ? '#8a5a2b' : bg); if (sub) txt(x, sub, W3 / 2, H3 * 0.74, 18, fg || '#fff'); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(W3 * 0.08, H3 * 0.88, W3 * 0.3, 4); });
+        const band = (bg, name, liq) => lab('b' + bg + name, (x, W3, H3) => { x.fillStyle = liq; x.fillRect(0, 0, W3, H3); x.fillStyle = bg; x.fillRect(0, H3 * 0.28, W3, H3 * 0.44); x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(0, H3 * 0.3, W3, 3); for (let k = 0; k < 2; k++) txt(x, name, W3 * (0.25 + k * 0.5), H3 * 0.5, name.length > 2 ? 18 : 26, '#fff'); x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(W3 * 0.1, 0, 5, H3); x.fillRect(W3 * 0.6, 0, 5, H3); });
+        const GEO = {}, geo = (k, mk) => GEO[k] || (GEO[k] = mk());
+        const put = (g2, m, x, y, z, ry2, rx2) => { const me = new T.Mesh(g2, m); me.position.set(x, y, z); me.rotation.set(rx2 || 0, ry2 || 0, 0, 'YXZ'); q.add(me); return me; };
+        const BOX = (bw, bh, bd) => geo('x' + bw + bh + bd, () => new T.BoxGeometry(bw, bh, bd));
+        const tri = geo('tri', () => { const sh = new T.Shape(); sh.moveTo(-0.045, 0); sh.lineTo(0.045, 0); sh.quadraticCurveTo(0.052, 0.004, 0.046, 0.014); sh.lineTo(0.008, 0.08); sh.quadraticCurveTo(0, 0.088, -0.008, 0.08); sh.lineTo(-0.046, 0.014); sh.quadraticCurveTo(-0.052, 0.004, -0.045, 0); const g2 = new T.ExtrudeGeometry(sh, { depth: 0.034, bevelEnabled: false, curveSegments: 3 }); const P2 = g2.attributes.position, U = g2.attributes.uv; for (let i = 0; i < P2.count; i++) U.setXY(i, (P2.getX(i) + 0.052) / 0.104, P2.getY(i) / 0.088); g2.translate(0, 0, -0.017); return g2; });
+        const WHITE = lm(0xfbfbf8, 0.3), CAPS = [lm(0xffffff, 0.2), lm(0x2a9d4b, 0.2), lm(0xe2231a, 0.2), lm(0x1c6fd1, 0.2), lm(0xf2b90f, 0.2)];
+        const T_BAG = [['#e2231a', 'ポテト', 'うすしお'], ['#f2b90f', 'ポテト', 'コンソメ'], ['#2a9d4b', 'えだ豆', 'スナック'], ['#f47b20', 'コーン', 'チーズ味'], ['#7b3fa0', 'いも', 'けんぴ'], ['#16181c', '堅あげ', 'ブラック'], ['#e84a8a', 'えび', 'せんべい']];
+        const T_BOX = [['#8a5a2b', 'チョコ', 'ミルク'], ['#c8102e', 'ビスケ', 'バター'], ['#1c6fd1', 'ガム', 'ミント'], ['#f5f1e6', 'のど飴', 'はちみつ'], ['#16181c', 'チョコ', 'ビター'], ['#2a9d4b', '抹茶', 'クッキー'], ['#f2b90f', 'キャラメル', '']];
+        const T_CUP = [['#e2231a', 'ラーメン', 'しょうゆ'], ['#f2b90f', 'カレー', 'うどん'], ['#2a9d4b', 'そば', '天ぷら'], ['#16181c', '担々麺', '辛口'], ['#f47b20', 'みそ', 'ラーメン'], ['#1c6fd1', 'シーフード', '']];
+        const T_BREAD = [['#d9a55b', 'メロンパン', ''], ['#b9793a', 'カレーパン', ''], ['#e8c98a', '食パン', '6枚切'], ['#c98a4a', 'あんぱん', ''], ['#e6c07a', 'クリーム', 'パン']];
+        const T_DAILY = [['#f5f1e6', '洗剤', ''], ['#1c6fd1', 'シャンプー', ''], ['#22b8c4', '歯みがき', ''], ['#e84a8a', '石けん', ''], ['#16181c', '電池', '単3'], ['#f2b90f', 'ティッシュ', '']];
+        const T_DRINK = [['#2a9d4b', 'お茶', '#6b8f3a'], ['#1c6fd1', '水', '#dff1fa'], ['#c8102e', 'コーラ', '#2a120a'], ['#f2b90f', 'レモン', '#f7e98a'], ['#f47b20', 'オレンジ', '#f6a531'], ['#22b8c4', '乳酸', '#f4f1e6'], ['#3b2416', '珈琲', '#2b1a10'], ['#1553a0', 'スポーツ', '#e9f3f7'], ['#8a5a2b', '麦茶', '#7a4a1c'], ['#7b3fa0', 'ぶどう', '#4a1d5c'], ['#e84a8a', 'もも', '#f8d3da'], ['#16181c', '無糖', '#1c120b']];
+        const T_ONI = [['鮭', '#f47b20'], ['梅', '#c8102e'], ['ツナマヨ', '#1c6fd1'], ['昆布', '#2a9d4b'], ['明太子', '#e84a8a'], ['おかか', '#8a5a2b']];
+        const oniM = t => lab('o' + t[0], (x, W3, H3) => { x.fillStyle = '#1b2016'; x.fillRect(0, 0, W3, H3); x.fillStyle = 'rgba(255,255,255,.1)'; x.fillRect(0, 0, W3, H3 * 0.12); x.fillStyle = '#fbfaf4'; x.fillRect(W3 * 0.24, H3 * 0.24, W3 * 0.52, H3 * 0.5); x.fillStyle = t[1]; x.fillRect(W3 * 0.24, H3 * 0.24, W3 * 0.52, H3 * 0.12); txt(x, t[0], W3 / 2, H3 * 0.52, t[0].length > 2 ? 17 : 30, '#222'); x.fillStyle = t[1]; x.fillRect(W3 * 0.3, H3 * 0.66, W3 * 0.4, 4); x.fillStyle = '#e2231a'; x.fillRect(W3 * 0.485, 0, W3 * 0.03, H3 * 0.24); });
+        const bentoM = k => lab('bento' + k, (x, W3, H3) => { x.fillStyle = '#1a1a1a'; x.fillRect(0, 0, W3, H3); x.fillStyle = '#f8f7f0'; x.fillRect(6, 6, W3 * 0.5, H3 - 12); x.fillStyle = k === 1 ? '#3a2a16' : '#c8102e'; x.beginPath(); x.arc(W3 * 0.28, H3 / 2, k === 1 ? 22 : 7, 0, 7); x.fill(); [['#8a4a1c', 0.2], ['#f2c230', 0.5], ['#3f8f3a', 0.8]].forEach((c2, i2) => { x.fillStyle = k === 2 && i2 === 0 ? '#d98a3a' : c2[0]; x.fillRect(W3 * 0.58, 8 + i2 * (H3 - 16) / 3, W3 * 0.36, (H3 - 22) / 3); }); x.fillStyle = '#fff'; x.fillRect(W3 * 0.1, H3 * 0.72, W3 * 0.5, H3 * 0.2); txt(x, ['幕の内', 'のり弁', 'から揚げ'][k], W3 * 0.35, H3 * 0.82, 16, '#222'); });
+        const sandM = t => lab('s' + t[0], (x, W3, H3) => { x.fillStyle = '#f7f3e6'; x.fillRect(0, 0, W3, H3); for (let k = 0; k < 3; k++) { x.fillStyle = t[1]; x.fillRect(0, 22 + k * 26, W3, 9); x.fillStyle = '#7fbf4a'; x.fillRect(0, 31 + k * 26, W3, 3); } x.fillStyle = '#2a9d4b'; x.fillRect(0, H3 * 0.74, W3, H3 * 0.26); txt(x, t[0], W3 / 2, H3 * 0.87, 20, '#fff'); });
+        const magM = k => lab('m' + k, (x, W3, H3) => { const c2 = HUE[(k * 5 + 2) % HUE.length]; x.fillStyle = c2; x.fillRect(0, 0, W3, H3); x.fillStyle = 'rgba(255,255,255,.92)'; x.fillRect(0, 6, W3, 30); txt(x, ['週刊けんちく', 'ファッション', 'まんが', '旅と宿', 'くるま', '料理', 'パズル', '住まい'][k % 8], W3 / 2, 21, 17, '#111'); x.fillStyle = HUE[(k * 3 + 7) % HUE.length]; x.fillRect(14, 48, W3 - 28, H3 - 80); x.fillStyle = '#fff'; x.fillRect(10, H3 - 24, W3 * 0.6, 5); x.fillRect(10, H3 - 14, W3 * 0.4, 4); }, 128, 168);
+        const item = (kind, k, x, y, z, ry2) => {
+          if (kind === 'bag') { const t = T_BAG[k % T_BAG.length]; put(geo('bag', () => { const g2 = new T.BoxGeometry(0.16, 0.23, 0.06, 6, 6, 1), P2 = g2.attributes.position; for (let i = 0; i < P2.count; i++) { const u = P2.getX(i) / 0.08, v = P2.getY(i) / 0.115; P2.setZ(i, P2.getZ(i) * (0.12 + 0.88 * (1 - u * u) * (1 - v * v * v * v))); } g2.computeVertexNormals(); return g2; }), pack(t[0], t[1], t[2]), x, y + 0.115, z, ry2, -0.1); }
+          else if (kind === 'box') { const t = T_BOX[k % T_BOX.length]; put(BOX(0.12, 0.15, 0.035), pack(t[0], t[1], t[2]), x, y + 0.075, z, ry2); }
+          else if (kind === 'daily') { const t = T_DAILY[k % T_DAILY.length]; put(BOX(0.11, 0.2, 0.06), pack(t[0], t[1], t[2], '#fff'), x, y + 0.1, z, ry2); }
+          else if (kind === 'bread') { const t = T_BREAD[k % T_BREAD.length]; if (t[1] === '食パン') put(BOX(0.12, 0.12, 0.13), pack(t[0], t[1], t[2], '#fff8e6'), x, y + 0.06, z, ry2); else put(geo('bun', () => { const g2 = new T.SphereGeometry(0.062, 12, 8); g2.scale(1, 0.55, 0.95); return g2; }), pack(t[0], t[1], t[2], '#fff8e6'), x, y + 0.036, z, ry2 + Math.PI / 2); }
+          else if (kind === 'cup') { const t = T_CUP[k % T_CUP.length]; put(geo('cup', () => new T.CylinderGeometry(0.05, 0.037, 0.105, 12)), pack(t[0], t[1], t[2]), x, y + 0.053, z, ry2); put(geo('lid', () => new T.CylinderGeometry(0.052, 0.052, 0.006, 12)), WHITE, x, y + 0.108, z); }
+          else if (kind === 'pet' || kind === 'pet2') { const t = T_DRINK[k % T_DRINK.length], sc = kind === 'pet2' ? 1.55 : 1;       // 500ml: 径65・高さ205mm、2L: 径100・高さ310mm
+            put(geo(kind, () => { const g2 = new T.LatheGeometry([[0.001, 0], [0.029, 0], [0.0325, 0.012], [0.0325, 0.128], [0.03, 0.15], [0.0135, 0.183], [0.0135, 0.2]].map(v => new T.Vector2(v[0] * sc, v[1] * sc)), 10); return g2; }), band(t[0], t[1], t[2]), x, y, z, ry2);
+            put(geo('cap' + kind, () => new T.CylinderGeometry(0.015 * sc, 0.015 * sc, 0.016, 8)), CAPS[k % CAPS.length], x, y + 0.2 * sc + 0.006, z); }
+          else if (kind === 'can') { const t = T_DRINK[k % T_DRINK.length]; put(geo('can', () => new T.CylinderGeometry(0.033, 0.033, 0.122, 12)), band(t[0], t[1], t[0]), x, y + 0.061, z, ry2); put(geo('ctop', () => new T.CylinderGeometry(0.027, 0.033, 0.006, 12)), CAPS[0], x, y + 0.125, z); }   // 350ml缶: 径66・高さ122mm
+          else if (kind === 'milk') { const t = [['#1c6fd1', '牛乳', '成分無調整'], ['#e2231a', '牛乳', '低脂肪'], ['#8a5a2b', 'カフェオレ', ''], ['#2a9d4b', '豆乳', '調製'], ['#f47b20', '野菜', 'ジュース']][k % 5], m = pack(t[0], t[1], t[2]); put(BOX(0.07, 0.195, 0.07), m, x, y + 0.0975, z, ry2); put(geo('gable', () => { const g2 = new T.CylinderGeometry(0.004, 0.0495, 0.04, 4, 1); g2.rotateY(Math.PI / 4); g2.scale(1, 1, 1); return g2; }), WHITE, x, y + 0.215, z, ry2); }   // 1Lパック: 70×70×235mm
+          else if (kind === 'oni') put(tri, oniM(T_ONI[k % T_ONI.length]), x, y, z, ry2);
+          else if (kind === 'bento') put(BOX(0.22, 0.045, 0.16), bentoM(k % 3), x, y + 0.03, z, ry2, 0.25);
+          else if (kind === 'sand') put(geo('sandg', () => { const sh = new T.Shape(); sh.moveTo(-0.062, 0); sh.lineTo(0.062, 0); sh.lineTo(-0.062, 0.105); sh.lineTo(-0.062, 0); const g2 = new T.ExtrudeGeometry(sh, { depth: 0.07, bevelEnabled: false }); const P2 = g2.attributes.position, U = g2.attributes.uv; for (let i = 0; i < P2.count; i++) U.setXY(i, (P2.getX(i) + 0.062) / 0.124, P2.getY(i) / 0.105); g2.translate(0, 0, -0.035); return g2; }), sandM([['たまご', '#f2d24a'], ['ハム', '#e79a9a'], ['ツナ', '#d9c7a0'], ['カツ', '#b9793a']][k % 4]), x, y, z, ry2);
+          else if (kind === 'mag') put(BOX(0.2, 0.27, 0.012), magM(k), x, y + 0.135, z, ry2, -0.22);
+        };
+        const PITCH = { bag: 0.175, box: 0.13, daily: 0.125, bread: 0.15, cup: 0.115, pet: 0.072, pet2: 0.108, can: 0.073, milk: 0.078, oni: 0.11, bento: 0.24, sand: 0.135, mag: 0.215 };
+        // 棚の1段に売り物を並べる。同じ品を3〜4個ずつ面で並べる（実際の陳列と同じ）
+        const row = (kind, a0, a1, y, fix, alongZ, face, seed, deep) => { const pt = PITCH[kind]; let k = seed; for (let v = a0 + pt / 2, n = 0; v < a1 - pt / 2; v += pt, n++) { if (n % (/pet|can|milk/.test(kind) ? 4 : 3) === 0) k++; for (let dd = 0; dd < (deep || 1); dd++) { const off = fix - face * dd * (kind === 'pet2' ? 0.11 : /pet|can|milk/.test(kind) ? 0.075 : 0.1); if (alongZ) item(kind, k, off, y, v, face * PIh); else item(kind, k, v, y, off, face > 0 ? 0 : Math.PI); } } };
+        mb(FLOOR, w, 0.17, d, 0, 0, 0); b(q, w + 5, 0.14, 3.2, 0, 0, f + 1.6, 'stonefloor'); mb(lm(0xffffff, 0.7), w - 0.2, 0.05, d - 0.2, 0, h, 0); b(q, w + 0.4, 0.3, d + 0.4, 0, h + 0.75, 0, 'grey');
         for (let i = -1; i <= 1; i++) for (let k = 0; k < 4; k++) b(q, 0.22, 0.03, 1.5, -2.4 + i * 2.4 + 1.2, h - 0.04, -3.1 + k * 2.05, 'shojip');   // 天井の蛍光灯
         mb(WALL, w, h + 0.75, 0.15, 0, 0, -f + 0.07); blk(0, -f + 0.07, w, 0.3);
         [-1, 1].forEach(e => { mb(WALL, 0.15, h + 0.75, d, e * (w / 2 - 0.07), 0, 0); blk(e * (w / 2 - 0.07), 0, 0.3, d); });
@@ -1228,22 +1268,39 @@
         b(q, w + 0.4, 0.06, 0.9, 0, h - 0.12, f + 0.4, 'white');
         [[-4.9, '#e2231a', 'セール', '100円'], [-3.2, '#f2b90f', '新発売', 'おにぎり'], [4.2, '#1c6fd1', 'ATM', '24時間']].forEach(pz => mb(poster(pz[1], pz[2], pz[3]), 0.6, 0.8, 0.02, pz[0], 1.5, f - 0.02));
         // 窓ぎわの雑誌棚、複写機、ATM
-        mb(goods(11, 'mag'), 3.6, 1.3, 0.34, -3.7, 0.12, f - 0.42); b(q, 3.7, 0.04, 0.4, -3.7, 1.42, f - 0.42, 'enamel'); blk(-3.7, f - 0.42, 3.6, 0.45);
+        mb(goods(11, 'mag'), 3.6, 1.3, 0.34, -3.7, 0.12, f - 0.42);
+        [0.2, 0.58, 0.96].forEach((y, i) => { b(q, 3.6, 0.02, 0.1, -3.7, y - 0.02, f - 0.66 - i * 0.0, 'enamel'); row('mag', -5.45, -1.95, y, f - 0.64, false, -1, i * 3); }); b(q, 3.7, 0.04, 0.4, -3.7, 1.42, f - 0.42, 'enamel'); blk(-3.7, f - 0.42, 3.6, 0.45);
         b(q, 0.75, 1.0, 0.65, 2.3, 0.12, f - 0.55, 'enamel'); b(q, 0.7, 0.1, 0.6, 2.3, 1.12, f - 0.55, 'greyd'); b(q, 0.24, 0.16, 0.03, 2.45, 1.2, f - 0.3, 'shojip'); blk(2.3, f - 0.55, 0.8, 0.7);
         b(q, 0.6, 1.55, 0.6, 4.0, 0.12, f - 0.55, 'greyd'); b(q, 0.4, 0.3, 0.03, 4.0, 1.1, f - 0.86, 'shojip'); b(q, 0.6, 0.18, 0.62, 4.0, 1.5, f - 0.55, 'blue'); blk(4.0, f - 0.55, 0.7, 0.7);
-        // 中央の棚3列
+        // 中央の棚3列: 芯の板の両側に4段、売り物を一つずつ置く
+        const AISLE = [['bag', 'bag', 'box', 'box'], ['cup', 'cup', 'bag', 'box'], ['bread', 'bread', 'box', 'cup'], ['daily', 'daily', 'box', 'can'], ['cup', 'box', 'bag', 'bag'], ['bread', 'can', 'box', 'daily']];
         [-3.6, -1.2, 1.2].forEach((lx, i) => {
-          mb(goods(21 + i * 7), 0.74, 1.42, 4.0, lx, 0.14, 0); b(q, 0.8, 0.14, 4.06, lx, 0.02, 0, 'greyd'); b(q, 0.8, 0.04, 4.06, lx, 1.56, 0, 'enamel');
+          mb(WALL, 0.06, 1.5, 4.0, lx, 0.14, 0); b(q, 0.8, 0.14, 4.06, lx, 0.02, 0, 'greyd'); b(q, 0.8, 0.04, 4.06, lx, 1.62, 0, 'enamel');
+          [-1, 1].forEach((e, si) => [0.18, 0.54, 0.9, 1.26].forEach((y, lv) => {
+            b(q, 0.34, 0.02, 4.0, lx + e * 0.2, y - 0.02, 0, 'enamel'); b(q, 0.012, 0.035, 4.0, lx + e * 0.372, y - 0.03, 0, 'white');
+            row(AISLE[i * 2 + si][lv], -1.98, 1.98, y, lx + e * 0.3, true, e, i * 11 + si * 5 + lv * 3, 2);
+          }));
           [-1, 1].forEach(e => mb(goods(40 + i * 3 + e), 0.76, 1.3, 0.3, lx, 0.14, e * 2.16));
           b(q, 0.6, 0.22, 0.03, lx, 2.5, 0, 'verde'); cyl(q, 0.01, 0.5, lx, 2.72, 0, 'greyd', { seg: 4 });
           blk(lx, 0, 0.8, 4.7);
         });
         // 奥: 飲料の冷蔵棚（扉つき）
-        mb(goods(71, 'drink'), 8.6, 2.0, 0.6, -1.5, 0.15, -f + 0.5); b(q, 8.7, 0.35, 0.7, -1.5, 2.15, -f + 0.5, 'greyd'); b(q, 8.4, 0.05, 0.05, -1.5, 2.1, -f + 0.82, 'shojip');
+        mb(goods(71, 'drink'), 8.6, 2.0, 0.2, -1.5, 0.15, -f + 0.3);
+        [0.25, 0.62, 0.99, 1.36, 1.73].forEach((y, lv) => { mb(WHITE, 8.6, 0.02, 0.42, -1.5, y - 0.02, -f + 0.6); row(lv === 0 ? 'pet2' : lv < 3 ? 'pet' : 'can', -5.75, 2.75, y, -f + 0.74, false, 1, lv * 7, 2); }); b(q, 8.7, 0.35, 0.7, -1.5, 2.15, -f + 0.5, 'greyd'); b(q, 8.4, 0.05, 0.05, -1.5, 2.1, -f + 0.82, 'shojip');
         for (let i = 0; i <= 11; i++) { b(q, 0.05, 2.0, 0.05, -5.8 + i * 0.782, 0.15, -f + 0.83, STEEL); if (i < 11) b(q, 0.03, 0.4, 0.05, -5.8 + i * 0.782 + 0.1, 1.0, -f + 0.86, 'greyd'); }
         b(q, 8.6, 1.95, 0.02, -1.5, 0.18, -f + 0.82, 'glass'); blk(-1.5, -f + 0.5, 8.7, 0.8);
+        // 販促の札の帯（実店舗の冷蔵棚の上に並ぶ黄・赤の札）
+        const popM = cv(1024, 64, (x, W3, H3) => { x.fillStyle = '#fff'; x.fillRect(0, 0, W3, H3); const q2 = K.texTools.rng(5); for (let px = 6; px < W3 - 60;) { const pw = 60 + q2() * 90, c2 = ['#ffd400', '#e2231a', '#fff', '#12924a', '#ffd400'][Math.floor(q2() * 5)]; x.fillStyle = c2; x.fillRect(px, 6, pw, H3 - 12); x.strokeStyle = '#999'; x.strokeRect(px, 6, pw, H3 - 12); txt(x, ['新発売', '20円引', 'おすすめ', '2個で', '期間限定', 'お買得'][Math.floor(q2() * 6)], px + pw / 2, H3 / 2, 20, c2 === '#fff' || c2 === '#ffd400' ? '#c8102e' : '#fff'); px += pw + 8; } }, 0.4);
+        mb(popM, 8.6, 0.26, 0.02, -1.5, 2.2, -f + 0.87); mb(popM, 0.02, 0.24, 4.6, -w / 2 + 0.93, 1.88, -0.6);
+        // アイスの平型冷凍庫: 白い仕切りかごに、棒アイス・カップ・袋を分けて入れる
+        { const fx = 1.9, fz = 2.9; b(q, 1.8, 0.78, 0.9, fx, 0.1, fz, 'white'); b(q, 1.84, 0.06, 0.94, fx, 0.86, fz, 'stainless'); mb(lm(0xdfe9ee, 0.5), 1.66, 0.02, 0.76, fx, 0.62, fz); b(q, 1.8, 0.12, 0.02, fx, 0.45, fz - 0.46, 'verde'); blk(fx, fz, 1.9, 1.0);
+          for (let i = 0; i <= 4; i++) b(q, 0.012, 0.2, 0.76, fx - 0.83 + i * 0.415, 0.64, fz, 'white'); b(q, 1.66, 0.2, 0.012, fx, 0.64, fz, 'white');
+          const ICE = [['#e2231a', 'いちご', 'バー'], ['#8a5a2b', 'チョコ', 'モナカ'], ['#f5f1e6', 'バニラ', 'カップ'], ['#2a9d4b', '抹茶', 'アイス'], ['#1c6fd1', 'ソーダ', 'バー'], ['#f2b90f', 'レモン', '氷'], ['#e84a8a', 'もも', 'バー'], ['#16181c', 'クッキー', 'サンド']];
+          for (let i = 0; i < 4; i++) for (let j2 = 0; j2 < 2; j2++) { const t = ICE[i * 2 + j2], m = pack(t[0], t[1], t[2]), bx = fx - 0.62 + i * 0.415, bz = fz - 0.19 + j2 * 0.38, cup = t[2] === 'カップ' || t[2] === 'アイス';
+            for (let n = 0; n < 6; n++) { if (cup) put(geo('icup', () => new T.CylinderGeometry(0.045, 0.036, 0.06, 12)), m, bx - 0.1 + (n % 3) * 0.1, 0.67 + Math.floor(n / 3) * 0.0 , bz - 0.08 + Math.floor(n / 3) * 0.16); else put(BOX(0.34, 0.035, 0.075), m, bx + (r() - 0.5) * 0.03, 0.655 + (n % 2) * 0.036, bz - 0.12 + Math.floor(n / 2) * 0.115, (r() - 0.5) * 0.25, 0); } } }
         // 左: 弁当・おにぎりの冷蔵棚
-        mb(goods(91), 0.7, 1.7, 4.6, -w / 2 + 0.5, 0.15, -0.6).material.emissiveIntensity = 0.4; b(q, 0.8, 0.3, 4.7, -w / 2 + 0.5, 1.85, -0.6, 'white'); b(q, 0.05, 0.04, 4.5, -w / 2 + 0.86, 1.83, -0.6, 'shojip'); b(q, 0.82, 0.14, 4.7, -w / 2 + 0.5, 0.02, -0.6, 'greyd'); blk(-w / 2 + 0.5, -0.6, 0.8, 4.7);
+        mb(WHITE, 0.12, 1.7, 4.6, -w / 2 + 0.22, 0.15, -0.6);
+        [['bento', 0.3], ['sand', 0.68], ['oni', 1.02], ['oni', 1.3], ['milk', 1.56]].forEach((sv, lv) => { mb(WHITE, 0.5, 0.02, 4.6, -w / 2 + 0.52, sv[1] - 0.02, -0.6); b(q, 0.012, 0.035, 4.6, -w / 2 + 0.775, sv[1] - 0.03, -0.6, 'white'); row(sv[0], -2.88, 1.68, sv[1], -w / 2 + 0.66, true, 1, lv * 5, sv[0] === 'bento' ? 1 : 2); }); b(q, 0.8, 0.3, 4.7, -w / 2 + 0.5, 1.85, -0.6, 'white'); b(q, 0.05, 0.04, 4.5, -w / 2 + 0.86, 1.83, -0.6, 'shojip'); b(q, 0.82, 0.14, 4.7, -w / 2 + 0.5, 0.02, -0.6, 'greyd'); blk(-w / 2 + 0.5, -0.6, 0.8, 4.7);
         // 右: レジ台、揚げ物の保温棚、珈琲の機械、うしろに煙草棚
         b(q, 0.7, 0.95, 4.4, 3.6, 0.1, -1.6, 'white'); b(q, 0.76, 0.05, 4.46, 3.6, 1.05, -1.6, 'enamel'); b(q, 0.02, 0.2, 4.4, 3.24, 0.75, -1.6, 'verde'); b(q, 0.02, 0.08, 4.4, 3.24, 0.62, -1.6, 'ochre'); blk(3.6, -1.6, 0.8, 4.5);
         [-2.6, -1.0].forEach(lz => { b(q, 0.36, 0.3, 0.4, 3.7, 1.1, lz, 'black'); b(q, 0.03, 0.24, 0.32, 3.5, 1.42, lz, 'shojip'); b(q, 0.2, 0.02, 0.3, 3.4, 1.1, lz + 0.5, 'greyd'); });
