@@ -1220,6 +1220,64 @@
     mixer.update(0);
     return P;
   }
+  // アニメ調の人物（VRM）: 動作データは元の骨格で再生し、毎フレーム姿勢をこちらの骨格へ写す
+  const VB = { hips: 'Pelvis', spine: 'Spine', chest: 'Spine1', upperChest: 'Spine2', neck: 'Neck', head: 'Head' };
+  [['left', 'L'], ['right', 'R']].forEach(o => Object.assign(VB, { [o[0] + 'Shoulder']: o[1] + ' Clavicle', [o[0] + 'UpperArm']: o[1] + ' UpperArm', [o[0] + 'LowerArm']: o[1] + ' Forearm', [o[0] + 'Hand']: o[1] + ' Hand', [o[0] + 'UpperLeg']: o[1] + ' Thigh', [o[0] + 'LowerLeg']: o[1] + ' Calf', [o[0] + 'Foot']: o[1] + ' Foot', [o[0] + 'Toes']: o[1] + ' Toe0' }));
+  const VCH = { UpperArm: 'LowerArm', LowerArm: 'Hand', UpperLeg: 'LowerLeg', LowerLeg: 'Foot', Hand: 'MiddleProximal', Foot: 'Toes' };
+  ['left', 'right'].forEach((sd, i) => { VB[sd + 'MiddleProximal'] = 'LR'[i] + ' Finger2'; });
+  function mkVrm(scene, a, npc) {
+    const g = a.g, grp = new T.Group(), holder = new T.Group(), src = CLIPS[g + '@'].clone(true), mixer = new T.AnimationMixer(src), act = {}, mats = [], faces = [];
+    holder.add(scene); grp.add(holder);
+    scene.traverse(o => { if (o.isMesh) { o.castShadow = !npc; o.frustumCulled = false; (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (mats.indexOf(m) < 0) { m.toneMapped = false; mats.push(m); } }); if (o.morphTargetDictionary && o.morphTargetDictionary.EYE_Close !== undefined) faces.push(o); } });
+    const wq = (o, top, q) => { const ch = []; for (let p2 = o; p2 && p2 !== top; p2 = p2.parent) ch.push(p2); q.set(0, 0, 0, 1); for (let i = ch.length - 1; i >= 0; i--) q.multiply(ch[i].quaternion); return q; };
+    const wpos = o => o.getWorldPosition(new T.Vector3());
+    const nodeT = k => scene.getObjectByName(a.hb[k]), nodeS = k => src.getObjectByName(('Bip01 ' + VB[k]).replace(/ /g, '_')) || src.getObjectByName('Bip01 ' + VB[k]);
+    grp.updateMatrixWorld(true);
+    { const f = nodeT('leftFoot'), t2 = nodeT('leftToes'); if (f && t2 && wpos(t2).z < wpos(f).z) { scene.rotation.y = Math.PI; grp.updateMatrixWorld(true); } }   // 顔の向きを +z にそろえる
+    src.updateMatrixWorld(true);
+    const bones = [], BK = {}, AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1), qe = new T.Quaternion();
+    const add = (k, ax, ang) => { if (BK[k]) BK[k].quaternion.multiply(qe.setFromAxisAngle(ax, ang)); };
+    const amp = (k, m) => { const q = BK[k] && BK[k].quaternion; if (!q) return; if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const h = Math.acos(Math.min(1, q.w)), sn = Math.sin(h); if (sn < 1e-4) return; const h2 = h * m, k2 = Math.sin(h2) / sn; q.set(q.x * k2, q.y * k2, q.z * k2, Math.cos(h2)); };
+    Object.keys(VB).forEach(k => {
+      const t = nodeT(k), s2 = nodeS(k); if (!t || !s2 || k.endsWith('MiddleProximal')) return;
+      const Ws0 = wq(s2, null, new T.Quaternion()), Wt0 = wq(t, grp, new T.Quaternion()), A = new T.Quaternion(), ck = Object.keys(VCH).find(c => k.endsWith(c));
+      if (ck) { const kc = k.replace(ck, VCH[ck]), tc = nodeT(kc), sc = nodeS(kc); if (tc && sc) A.setFromUnitVectors(wpos(sc).sub(wpos(s2)).normalize(), wpos(tc).sub(wpos(t)).normalize()); }
+      bones.push({ t, s: s2, C: Ws0.invert().multiply(A.invert()).multiply(Wt0) }); BK[k] = t;
+    });
+    const hipT = nodeT('hips'), hipS = nodeS('hips'), ratio = hipT && hipS ? wpos(hipT).y / wpos(hipS).y : 1, flip = scene.rotation.y ? -1 : 1, q1 = new T.Quaternion(), q2 = new T.Quaternion(), v1 = new T.Vector3();
+    Object.entries(CLIPS[g + '!'] || {}).forEach(([n, c]) => { act[n] = mixer.clipAction(c); });
+    const P = { g: grp, root: holder, gender: g, act, cur: '', vrm: 1, bt: 2 + Math.random() * 3 };
+    P.play = (n, ts) => {
+      if (!act[n]) n = 'idle';
+      if (n !== P.cur && act[n]) { act[n].reset().play(); if (act[P.cur]) act[n].crossFadeFrom(act[P.cur], 0.25, false); P.cur = n; }
+      if (act[n]) act[n].timeScale = ts || 1;
+    };
+    P.mixer = { update: dt => {
+      mixer.update(dt); src.updateMatrixWorld(true);
+      for (let i = 0; i < bones.length; i++) { const B = bones[i]; wq(B.s, null, q1).multiply(B.C); wq(B.t.parent, grp, q2).invert(); B.t.quaternion.copy(q2.multiply(q1)); }
+      if (hipT && hipS) { hipS.getWorldPosition(v1); hipT.position.set(v1.x * ratio * flip, v1.y * ratio, v1.z * ratio * flip); }
+      const fs = -flip, rw = P.runW || 0, jw = (P.jw = (P.jw || 0) + ((P.air ? 1 : 0) - (P.jw || 0)) * Math.min(1, dt * 11));
+      if (rw > 0.02) {                                                   // 走り: 歩幅を広げ、膝を高く、肘を曲げて腕を振る
+        amp('leftUpperLeg', 1 + 0.4 * rw); amp('rightUpperLeg', 1 + 0.4 * rw); amp('leftLowerLeg', 1 + 0.6 * rw); amp('rightLowerLeg', 1 + 0.6 * rw);
+        add('leftLowerArm', AY, flip * 1.2 * rw); add('rightLowerArm', AY, -flip * 1.2 * rw);
+        add('spine', AX, fs * 0.1 * rw);
+      }
+      if (jw > 0.02) {                                                   // 跳ぶ: 脚をたたみ、腕を開いて上げる。上りと下りで姿勢を変える
+        const up = Math.max(0, Math.min(1, 0.5 + (P.vy || 0) * 0.12)), tk = jw * (0.45 + 0.55 * up);
+        add('leftUpperLeg', AX, fs * 1.25 * tk); add('leftLowerLeg', AX, -fs * 1.55 * tk); add('rightUpperLeg', AX, fs * 0.15 * tk); add('rightLowerLeg', AX, -fs * 0.7 * tk);
+        add('leftUpperArm', AZ, -flip * (0.45 + 0.55 * (1 - up)) * jw); add('rightUpperArm', AZ, flip * (0.45 + 0.55 * (1 - up)) * jw);
+        add('spine', AX, fs * 0.12 * jw); add('leftFoot', AX, -fs * 0.5 * jw); add('rightFoot', AX, -fs * 0.5 * jw);
+      }
+      if (P.wasAir && !P.air) P.sq = 1; P.wasAir = P.air; P.sq = (P.sq || 0) * Math.exp(-dt * 8);                  // 着地の沈み込み
+      holder.scale.set(1 + 0.06 * P.sq, 1 - 0.13 * P.sq + 0.03 * jw, 1 + 0.06 * P.sq);
+      P.bt -= dt; const w = P.bt < 0.13 ? 1 : 0; if (P.bt < 0) P.bt = 2.2 + Math.random() * 3.5;                          // まばたき
+      for (let i = 0; i < faces.length; i++) faces[i].morphTargetInfluences[faces[i].morphTargetDictionary.EYE_Close] = w;
+      const c = FX.tod === 2 ? [0.5, 0.56, 0.74] : FX.tod === 1 ? [1, 0.86, 0.76] : [1, 1, 1]; if (P.tod !== FX.tod) { P.tod = FX.tod; mats.forEach(m => m.color.setRGB(c[0], c[1], c[2])); }
+    } };
+    grp.userData.person = P;
+    P.play('idle'); P.mixer.update(0);
+    return P;
+  }
   const got = (base, file, key) => (window.__P && window.__P[key] ? Promise.resolve() : K.script(base + file)).then(() => { const v = (window.__P || {})[key]; if (v) delete window.__P[key]; return v; });
   function clipsFor(base, g) {                      // 立ち姿・歩きなどの動き（男女別）
     if (!CLIPS[g]) CLIPS[g] = got(base, 'p_anim_' + g + '.js', 'anim_' + g).then(d => gltf(d)).then(r => {
@@ -1228,13 +1286,13 @@
         c.tracks.forEach(t => { if (/\.position$/.test(t.name)) { const v = t.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2]; } } });   // その場で足踏みさせる（進む分はこちらで動かす）
         o[c.name] = c;
       });
-      CLIPS[g + '!'] = o;
+      CLIPS[g + '!'] = o; CLIPS[g + '@'] = r.scene;
     });
     return CLIPS[g];
   }
   function loadHero(base, kind) {
     if (AV[kind] || !T.GLTFLoader || !T.AnimationMixer) return Promise.resolve();
-    return got(base, 'p_hero_' + kind + '.js', kind).then(a => clipsFor(base, a.g).then(() => gltf(a.d)).then(r => { AV[kind] = mkPerson(r.scene, a.g).g; if (HERO.kind === kind) setHero(kind); })).catch(() => { /* 読めなければ簡易な人物のまま */ });
+    return got(base, 'p_v_' + kind + '.js', 'v' + kind).then(a => clipsFor(base, a.g).then(() => gltf(a.d)).then(r => { AV[kind] = mkVrm(r.scene, a).g; if (HERO.kind === kind) setHero(kind); })).catch(e => { console.warn('hero', e); });
   }
   function loadPeople(base) {
     loadHero(base, HERO.kind).then(() => new Promise(res => setTimeout(res, 2500))).then(() => {
@@ -1272,7 +1330,7 @@
     HERO.amp += ((moving ? 1 : 0) - HERO.amp) * Math.min(1, dt * 9);
     HERO.run += ((moving && run ? 1 : 0) - HERO.run) * Math.min(1, dt * 6);
     const P = HERO.fig.userData.person;
-    if (P) { P.play(moving ? 'walk' : 'idle', moving ? Math.min(2.4, sp / (P.gender === 'male' ? 1.01 : 1.21)) : 1); P.mixer.update(dt); P.root.rotation.x = HERO.run * 0.12; }
+    if (P) { P.air = !!TOWN.air; P.vy = TOWN.vy || 0; P.runW = HERO.run; P.play(moving ? 'walk' : 'idle', moving ? Math.min(P.vrm ? 1.2 + 0.75 * HERO.run : 2.4, sp / (P.gender === 'male' ? 1.01 : 1.21)) : 1); P.mixer.update(dt); P.root.rotation.x = HERO.run * (P.vrm ? 0.2 : 0.12); }
     else if (HERO.fig.userData.pose) HERO.fig.userData.pose(TOWN.ph, HERO.amp, HERO.run, HERO.t); else swing(HERO.fig, TOWN.ph, moving ? 0.6 : 0);
   }
   function buildTown() {
