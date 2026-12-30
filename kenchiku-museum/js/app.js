@@ -902,6 +902,76 @@
         K.tree(tg, x, 0, zz, h, r() < (D.fill === 'forest' ? 0.45 : 0.15) ? { kind: 'conifer', seed: i * 7 + 1, lite: 1 } : { r: h * 0.3, seed: i * 7 + 2, lite: 1 });
       }
     });
+    // 小物: 街区ごとに通り沿いへ（住宅街=電柱と電線・自販機・ポスト・自転車、官庁街=街路灯・ベンチ・植えます・バス停、社寺=鳥居・石灯籠・手水舎、公園=石積み・太鼓石、森=木柵）
+    {
+      const Pp = K.props, PIh = Math.PI / 2, solid = (x, zz, w, d) => TOWN.blocks.push([x - w / 2, x + w / 2, zz - d / 2, zz + d / 2]);
+      const fronts = TOWN.lots.map(L => L.front);
+      const clear = (x, zz) => Math.abs(x) > AV + 2.5 && !fronts.some(f => Math.abs(f[0] - x) < 3 && Math.abs(f[1] - zz) < 7);
+      for (let zz = z0 - 14, i = 0; zz > z1 + 8; zz -= 34, i++) [-1, 1].forEach(e => {            // 大通りの街路灯
+        if (!DIST.some(D => Math.abs(D.z - zz) < ST + 3)) Pp.lamp(tg, e * (AV - 1.9), zz, -e * PIh);
+        if (i % 2 === 0 && !DIST.some(D => Math.abs(D.z - zz - 9) < ST + 3)) Pp.bench(tg, e * (AV - 0.6), zz + 9, -e * PIh);
+      });
+      DIST.forEach((D, di) => {
+        const zN = D.z - ST + 1.9, zS = D.z + ST - 1.9, bN = D.z - ST + 0.45, bS = D.z + ST - 0.45, x1 = D.x1 - 3;
+        [-1, 1].forEach(e => { Pp.zebra(tg, e * (AV + 2.4), D.z, ST * 2 - 4.6, 3, false); });             // 交差点の横断歩道
+        [-1, 1].forEach(e => Pp.zebra(tg, 0, D.z + e * (ST + 2.4), AV * 2 - 4.6, 3, true));
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(k => { Pp.bollard(tg, k[0] * (AV + 0.7), D.z + k[1] * (ST - 1.7)); Pp.bollard(tg, k[0] * (AV - 1.7), D.z + k[1] * (ST + 0.7)); });
+        for (let x = -x1 + 9; x < x1; x += 37) if (Math.abs(x) > AV + 4) Pp.manhole(tg, x, D.z + 1.4);
+        if (D.fill === 'house') {
+          let prev = null;
+          for (let x = -x1, i = 0; x <= x1; x += 27, i++) {                                        // 北側の歩道に電柱、電線でつなぐ
+            const px = Math.abs(x) < AV + 2 ? (x < 0 ? -AV - 2 : AV + 2) : x;
+            Pp.pole(tg, px, zN, 0, { tr: i % 3 === 1 }); solid(px, zN, 0.3, 0.3);
+            if (prev != null) Pp.wires(tg, [prev, zN + 0.13], [px, zN + 0.13]);
+            prev = px;
+          }
+          let k = 0;
+          for (let x = -x1 + 6; x < x1; x += 19 + r() * 9) {
+            const south = k % 2 === 0, bz = south ? bS : bN, ry = south ? Math.PI : 0;
+            if (!clear(x, bz)) continue;
+            const t = k++ % 4;
+            if (t === 0) { Pp.vending(tg, x, bz, ry, { col: ['white', 'red', 'blue'][Math.floor(r() * 3)] }); solid(x + (south ? -0.3 : 0.3), bz, 1.7, 0.8); }
+            else if (t === 1) Pp.bike(tg, x, bz + (south ? -0.1 : 0.1), PIh + (r() - 0.5) * 0.5, { col: ['blue', 'red', 'green', 'grey'][Math.floor(r() * 4)] });
+            else if (t === 2) { Pp.post(tg, x, bz, ry); solid(x, bz, 0.6, 0.5); }
+            else Pp.planter(tg, x, bz, ry);
+          }
+        } else if (D.fill === 'city') {
+          for (let x = -x1; x <= x1; x += 24) if (Math.abs(x) > AV + 3) { Pp.lamp(tg, x, zN, 0); Pp.lamp(tg, x + 12, zS, Math.PI); }
+          let k = 0;
+          for (let x = -x1 + 8; x < x1; x += 15 + r() * 8) {
+            const south = k % 2 === 1, bz = south ? bS : bN, ry = south ? Math.PI : 0;
+            if (!clear(x, bz)) continue;
+            const t = k++ % 5;
+            if (t === 0 || t === 3) Pp.bench(tg, x, bz, ry);
+            else if (t === 1) { Pp.planter(tg, x, bz, ry); solid(x, bz, 1.4, 0.6); }
+            else if (t === 2) Pp.sign(tg, x, bz, ry);
+            else { Pp.vending(tg, x, bz, ry, { col: 'white' }); solid(x + (south ? -0.3 : 0.3), bz, 1.7, 0.8); }
+          }
+          Pp.busstop(tg, AV + 16, zS, Math.PI); Pp.busstop(tg, -AV - 16, zN, 0);
+          for (let x = AV + 12; x < AV + 21; x += 1.5) if (Math.abs(x - AV - 16) > 1) Pp.bollard(tg, x, zS - 0.1);
+        } else if (di === 2) {                                                                      // 社寺の杜
+          [-1, 1].forEach(e => { Pp.torii(tg, e * (AV + 6), D.z, PIh, { w: ST * 2 - 3.4 }); solid(e * (AV + 6), D.z - ST + 1.7, 0.6, 0.6); solid(e * (AV + 6), D.z + ST - 1.7, 0.6, 0.6); });
+          for (let x = AV + 12; x < x1; x += 9) [-1, 1].forEach(e => { [bN, bS].forEach((bz, j) => { if (clear(e * x, bz)) { Pp.toro(tg, e * x, bz, 0, { s: 1.15 }); solid(e * x, bz, 0.7, 0.7); } }); });
+          TOWN.lots.filter(L => L.D === D).forEach((L, i) => {
+            const sx = L.front[0] + (i % 2 ? 4.2 : -4.2), sz = L.front[1] + (L.q.n ? -3.2 : 3.2);
+            if (i % 2 === 0) { Pp.chozuya(tg, sx, sz + (L.q.n ? -2 : 2), L.q.n ? PIh : -PIh); solid(sx, sz + (L.q.n ? -2 : 2), 1.2, 2.2); }
+            Pp.kosatsu(tg, L.front[0] + (i % 2 ? -3.4 : 3.4), sz, L.q.n ? 0 : Math.PI);
+            [-1, 1].forEach(e => { Pp.toro(tg, L.front[0] + e * 2.3, sz, 0, { s: 1.3 }); solid(L.front[0] + e * 2.3, sz, 0.8, 0.8); });
+          });
+        } else if (di === 3) {                                                                      // 古典の丘公園
+          for (let x = AV + 8; x < x1 - 6; x += 21) [-1, 1].forEach(e => {
+            if (clear(e * x, bN)) { Pp.stonewall(tg, e * x - 5, bN, e * x + 5, bN); solid(e * x, bN, 10, 0.5); Pp.bench(tg, e * x, bN + 0.75, 0); }
+            if (clear(e * x + 10, bS)) { Pp.drum(tg, e * x + 10, bS, r() * 3, { two: r() < 0.5 }); solid(e * x + 10, bS, 1.1, 1.1); Pp.drum(tg, e * x + 12.2, bS - 0.2, r() * 3, { lie: 1, r: 0.5 }); }
+          });
+          TOWN.lots.filter(L => L.D === D).forEach(L => Pp.sign(tg, L.front[0] + 4, L.front[1] + (L.q.n ? -2.6 : 2.6), L.q.n ? 0 : Math.PI));
+          for (let x = -x1; x <= x1; x += 30) if (Math.abs(x) > AV + 3) Pp.lamp(tg, x, zN, 0);
+        } else {                                                                                    // 郊外の森
+          for (let x = AV + 5; x < x1; x += 14.4) [-1, 1].forEach(e => [bN - 0.6, bS + 0.6].forEach(bz => { if (clear(e * x + 7, bz)) Pp.fence(tg, e * x, bz, e * x + 12.6, bz); }));
+          TOWN.lots.filter(L => L.D === D).forEach(L => Pp.kosatsu(tg, L.front[0] + 3.2, L.front[1] + (L.q.n ? -2.4 : 2.4), L.q.n ? 0 : Math.PI));
+          for (let x = -x1 + 10; x <= x1; x += 46) if (Math.abs(x) > AV + 3) Pp.lamp(tg, x, zN, 0);
+        }
+      });
+    }
     K.bake(tg);
     tg.updateMatrixWorld(true);
     const keep = tg.children.filter(o => o.userData.keep);
