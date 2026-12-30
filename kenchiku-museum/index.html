@@ -123,7 +123,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #book-l button b{font-size:13.5px}#book-l button.no{opacity:.5}#book-l button u{text-decoration:none;color:#b88400}
 #q-t{height:4px;border-radius:2px;background:rgba(0,0,0,.12);overflow:hidden}#q-t i{display:block;height:100%;background:#e0a100;width:100%}
 #q-t.go i{animation:qt 8s linear forwards}@keyframes qt{to{width:0}}
-body.build #tbar,body.build #modes,body.build #mini,body.build #tbtn,body.build #joy,body.build #say{display:none!important}
+body.build #tbar,body.build #gmenu,body.build #gm,body.build #modes,body.build #mini,body.build #tbtn,body.build #joy,body.build #say{display:none!important}
 #bld{position:absolute;inset:0;z-index:14;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;font-family:var(--display),sans-serif}
 #bld>*{pointer-events:auto}
 #bld-top{margin:calc(env(safe-area-inset-top) + 10px) 10px 0;display:flex;align-items:center;gap:8px}
@@ -159,6 +159,50 @@ body.build #tbar,body.build #modes,body.build #mini,body.build #tbtn,body.build 
 #joy{position:absolute;left:18px;bottom:18px;width:104px;height:104px;border-radius:50%;background:color-mix(in srgb,var(--panel) 72%,transparent);border:1px solid var(--line);touch-action:none;display:grid;place-items:center}
 #knob{width:44px;height:44px;border-radius:50%;background:var(--accent);pointer-events:none}
 #walkhelp{position:absolute;right:14px;bottom:18px;max-width:52%;font-size:11.5px;color:var(--ink);background:color-mix(in srgb,var(--panel) 78%,transparent);padding:6px 10px;border-radius:6px;text-align:right}
+
+/* 街を歩く画面: ゲームの画面構成（円形ミニマップ・小さな暗い表示・アイコン付きの操作ボタン・メニューにまとめた設定） */
+#gmenu,#gm{display:none}
+body.townfull #modes{display:none}
+body.townfull #tbar{display:contents}
+body.townfull #mini{top:calc(env(safe-area-inset-top) + 10px);left:10px;right:auto;width:98px;height:98px;border-radius:50%;border:3px solid #ffd23c;box-shadow:0 0 0 3px rgba(10,14,22,.8),0 4px 14px rgba(0,0,0,.55);background:#161c28}
+body.townfull #mini.big{width:min(88vw,360px);height:min(88vw,360px);border-radius:18px;left:50%;top:50%;transform:translate(-50%,-50%);z-index:15}
+body.townfull #t-where{position:absolute;top:calc(env(safe-area-inset-top) + 118px);left:4px;width:116px;text-align:center;font:800 12.5px/1.2 var(--display),sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.9);letter-spacing:.04em}
+body.townfull #t-sub,body.townfull #t-prog{display:none}
+body.townfull #t-next{position:absolute;top:calc(env(safe-area-inset-top) + 62px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:6px 14px;border-radius:999px;background:rgba(14,18,28,.72);color:#ffd23c!important;font-size:12.5px;font-weight:800;border:1px solid rgba(255,210,60,.55);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+body.townfull #t-next:empty{display:none}
+body.townfull #t-lv{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:60px;display:flex!important;flex-direction:column;align-items:flex-end;gap:2px;padding:6px 12px 7px;border-radius:12px;background:rgba(14,18,28,.72);border:1px solid rgba(255,255,255,.18);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#t-yen{display:none}
+body.townfull #t-yen{display:block;font-style:normal;font:800 16px/1.1 var(--display),sans-serif;color:#ffd23c;font-variant-numeric:tabular-nums}
+body.townfull #t-yen::before{content:'';display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f2b400 60%,#a86c00);margin-right:6px;vertical-align:-1px}
+body.townfull #t-lv b{color:#fff;font-size:10.5px;font-weight:700}
+body.townfull #t-lv i{flex:none;width:100%;min-width:84px;height:4px;background:rgba(255,255,255,.22)}
+body.townfull #t-lv s{background:linear-gradient(90deg,#39b6ff,#7df0c1)}
+body.townfull #gmenu{display:grid;place-items:center;position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:10px;width:42px;height:42px;border-radius:12px;background:rgba(14,18,28,.72);color:#fff;border:1px solid rgba(255,255,255,.3);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+body.townfull.menu #gmenu{background:#ffd23c;color:#1a1f2b}
+body.townfull.menu #gm{display:flex;flex-direction:column;position:absolute;top:calc(env(safe-area-inset-top) + 60px);right:10px;width:190px;padding:6px;border-radius:14px;background:rgba(14,18,28,.92);border-top:3px solid #ffd23c;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:16}
+#gm button{display:flex;justify-content:space-between;align-items:center;padding:12px 12px;border-radius:9px;color:#fff;font-size:14px;font-weight:700;text-align:left}
+#gm button:active{background:rgba(255,255,255,.14)}
+#gm button+button{border-top:1px solid rgba(255,255,255,.1)}
+#gm #tod::before{content:'時間帯';font-weight:500;color:#aeb7cc}
+#gm #season::before{content:'季節';font-weight:500;color:#aeb7cc}
+#gm #who::after,#gm #bookb::after,#gm #list::after,#gm .go::after{content:'›';color:#ffd23c;font-size:18px}
+#gm #list{display:none}
+@media (max-width:879px){#gm #list{display:flex}}
+#gm #gm-prog{padding:8px 12px 4px;color:#aeb7cc;font-size:11px;line-height:1.6}
+body.townfull #tbtn{right:14px;bottom:calc(env(safe-area-inset-bottom) + 18px);gap:10px;align-items:end}
+body.townfull #tbtn button{background:rgba(14,18,28,.5);color:#fff;border:2px solid rgba(255,255,255,.78);box-shadow:0 3px 12px rgba(0,0,0,.4);font-weight:800;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+body.townfull #tbtn #run,body.townfull #tbtn #jump{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;border-radius:50%}
+body.townfull #tbtn #run span,body.townfull #tbtn #jump span{font-size:9.5px;letter-spacing:.05em;opacity:.9}
+body.townfull #tbtn #jump{width:76px;height:76px}
+body.townfull #tbtn #run{width:58px;height:58px;justify-self:end}
+body.townfull #tbtn #run[aria-pressed="true"]{background:#ffd23c;color:#1a1f2b;border-color:#fff}
+body.townfull #tbtn button:active{transform:scale(.94)}
+body.townfull #tbtn #act{background:linear-gradient(#4fd06f,#1f9a48);border-color:#fff;border-radius:16px;font-size:15.5px;padding:13px 18px;text-shadow:0 1px 2px rgba(0,0,0,.4);animation:actp 1.4s ease-in-out infinite}
+body.townfull #tbtn #tlook{background:linear-gradient(#4a8dff,#1d4fd8);border-color:#fff;border-radius:16px}
+body.townfull #tbtn #tquiz{background:linear-gradient(#ffcf4a,#e09a00);color:#1b1400;border-color:#fff;border-radius:16px}
+@keyframes actp{50%{box-shadow:0 0 0 6px rgba(79,208,111,.28),0 3px 12px rgba(0,0,0,.4)}}
+body.townfull #joy{left:16px;bottom:calc(env(safe-area-inset-bottom) + 18px);width:116px;height:116px;background:radial-gradient(circle,rgba(14,18,28,.12) 38%,rgba(14,18,28,.5));border:2px solid rgba(255,255,255,.6);box-shadow:0 3px 12px rgba(0,0,0,.3)}
+body.townfull #knob{width:50px;height:50px;background:radial-gradient(circle at 35% 30%,#fff,#c9d1e0);box-shadow:0 3px 8px rgba(0,0,0,.5)}
 
 /* 操作盤 */
 h2{font-size:11px;letter-spacing:.12em;color:var(--mute);font-weight:700;margin:0 0 7px}
@@ -218,8 +262,10 @@ h2.sub{margin-top:16px}
       <button type="button" id="zhome" aria-label="視点を最初に戻す">戻</button>
     </div>
     <div id="thud">
-      <div id="tbar"><b id="t-where"></b><span id="t-sub"></span><span id="t-prog"></span><span id="t-next"></span><span id="t-lv"><b></b><i><s></s></i></span></div>
-      <canvas id="mini" width="120" height="190" aria-label="街の地図"></canvas>
+      <div id="tbar"><b id="t-where"></b><span id="t-sub"></span><span id="t-prog"></span><span id="t-next"></span><span id="t-lv"><em id="t-yen"></em><b></b><i><s></s></i></span></div>
+      <button type="button" id="gmenu" aria-label="メニュー"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+      <div id="gm"></div>
+      <canvas id="mini" width="240" height="240" aria-label="街の地図"></canvas>
       <div id="tbtn">
         <button type="button" id="tlook" hidden>この建物をくわしく見る</button>
         <button type="button" id="tquiz" hidden>★ クイズに挑戦</button>
@@ -229,8 +275,8 @@ h2.sub{margin-top:16px}
         <button type="button" id="list">建物一覧</button>
         <button type="button" id="who">人物</button>
         <button type="button" id="bookb">手帳</button>
-        <button type="button" id="run" aria-pressed="false">走る</button>
-        <button type="button" id="jump">ジャンプ</button>
+        <button type="button" id="run" aria-pressed="false"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 5l8 7-8 7zM13 5l8 7-8 7z" fill="currentColor"/></svg><span>走る</span></button>
+        <button type="button" id="jump"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 2l8 9h-5v10H9V11H4z" fill="currentColor"/></svg><span>ジャンプ</span></button>
       </div>
       <div id="pop" aria-hidden="true"></div>
       <div id="say" hidden><b id="say-n"></b><span id="say-t"></span></div>
