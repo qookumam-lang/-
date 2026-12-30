@@ -84,7 +84,7 @@
     scene.fog = new T.Fog(0xcfd9e0, 100, 1000);
     const gc = new T.Color(themeOf(S.theme).ground);
     gc.lerp(new T.Color(0x77756f), 0.7);
-    const gd = K.ground(BASE[S.theme] || 'grass');
+    const gd = K.ground(S.mode === 'town' ? 'grass' : BASE[S.theme] || 'grass');
     if (gd.tex) { const t = gd.tex.clone(); t.needsUpdate = true; groundMat.userData.size = gd.size; groundMat.map = t; groundMat.color.set(0xffffff); groundMat.needsUpdate = true; } else groundMat.color.copy(gc);
     padMat.color.copy(gc).lerp(new T.Color(0xffffff), 0.25);
     dirty = true;
@@ -107,6 +107,11 @@
       const lim = bb.clone().expandByVector(new T.Vector3(6, 0, 6)), ob = new T.Box3();
       full.copy(all);
       g.traverse(o => { if (!o.isMesh || !o.userData.ctx) return; if (o.parent.userData.isTree) { const tp = o.parent.getWorldPosition(new T.Vector3()); o.userData.near = tp.x >= lim.min.x && tp.x <= lim.max.x && tp.z >= lim.min.z && tp.z <= lim.max.z; return; } ob.setFromObject(o); o.userData.near = ob.min.x >= lim.min.x && ob.max.x <= lim.max.x && ob.min.z >= lim.min.z && ob.max.z <= lim.max.z && ob.max.y <= bb.max.y * 1.15 + 1; if (o.userData.near) full.union(ob); });
+      const wide = new T.Box3();
+      g.traverse(o => { if (o.isMesh && !o.userData.far) wide.expandByObject(o); });
+      g.userData.wide = wide;
+      g.userData.lights = [];
+      g.traverse(o => { if (o.isPointLight) g.userData.lights.push(o); });
       g.userData.full = full;
       batch(g, bb);
       g.userData.bb = bb;
@@ -151,7 +156,8 @@
     g.children.forEach(o => { if (o.isMesh && o.userData.ctx && !o.userData.flat) o.visible = !hid[o.userData.cell]; });
   }
   function placeCam() {
-    if (S.walk) {
+    if (S.mode === 'town') townCam();
+    else if (S.walk) {
       cam.fov = 72;
       cam.position.set(W.x, W.y + W.eye, W.z);
       cam.rotation.set(W.pitch, W.yaw, 0);
@@ -217,7 +223,22 @@
     while (pads.children.length) { pads.children[0].geometry.dispose(); pads.remove(pads.children[0]); }
     while (deco.children.length) deco.remove(deco.children[0]);
     anchors = [];
-    if (S.mode === 'one') {
+    if (TOWN.live) { TOWN.pos = [W.x, W.y, W.z]; TOWN.live = false; cols = null; }
+    const town = S.mode === 'town';
+    stage.classList.toggle('town', town);
+    hero.visible = town;
+    if (town) scene.add(TOWN.g); else { scene.remove(TOWN.g); built.forEach(g => { g.visible = true; g.userData.lights.forEach(l => { l.visible = true; }); }); }
+    if (sun.shadow.mapSize.x !== (town ? 2048 : 4096)) { sun.shadow.mapSize.set(town ? 2048 : 4096, town ? 2048 : 4096); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    if (town) {
+      buildTown();
+      person.visible = false;
+      TOWN.lots.forEach(L => { L.g.position.set(L.px, 0, L.pz); L.g.rotation.y = L.rot; L.g.userData.tw = L.wide; world.add(L.g); });
+      world.updateMatrixWorld(true);
+      curBB = null;
+      W.x = TOWN.pos[0]; W.y = TOWN.pos[1]; W.z = TOWN.pos[2];
+      TOWN.live = true; TOWN.near = undefined; TOWN.colLot = null;
+      if (groundMat.map) { const k = 8000 / groundMat.userData.size; groundMat.map.repeat.set(k, k); }
+    } else if (S.mode === 'one') {
       const g = model(S.bid), bb = g.userData.bb;
       g.position.set(0, 0, 0); g.rotation.y = 0;
       world.add(g);
@@ -307,7 +328,7 @@
   function applyVis() {
     ptScene = true;
     const one = S.mode === 'one', hide = one && S.roofOff && !S.walk;
-    world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = S.ctx && (S.mode === 'one' || !!o.userData.near); if (o.userData.far) o.visible = S.ctx && S.walk && S.mode === 'one'; });
+    world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = S.mode === 'town' ? !!(o.parent.userData.tw || o.userData.near) : S.ctx && (S.mode === 'one' || !!o.userData.near); if (o.userData.far) o.visible = S.ctx && S.walk && S.mode === 'one'; });
     const n = K.clip.normal, bb = curBB;
     const deep = one && !S.walk && S.cut !== 'off' && S.cut !== 'y' && model(S.bid).userData.all.min.y < -0.5;   // 地下のある建物は、断面で地面も一緒に切って地下を見せる
     [groundMat].concat(Object.values(gmats)).forEach(m => { if ((m.clippingPlanes || []).length !== (deep ? 1 : 0)) { m.clippingPlanes = deep ? [K.clip] : []; m.needsUpdate = true; } });
@@ -433,7 +454,9 @@
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
-    if (S.walk) {
+    if (S.mode === 'town') {
+      if (ptr.size === 1) { TP.yaw += dx * 0.005; TP.pitch = Math.max(-0.55, Math.min(1.25, TP.pitch - dy * 0.004)); }
+    } else if (S.walk) {
       if (ptr.size === 1) { W.yaw += dx * 0.005; W.pitch = Math.max(-1.4, Math.min(1.4, W.pitch + dy * 0.005)); }
     } else if (ptr.size === 1) {
       if (e.shiftKey || e.buttons === 2) pan(dx, dy);
@@ -454,7 +477,7 @@
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', e => { ptr.delete(e.pointerId); pinch = 0; tapStart = null; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
-  cv.addEventListener('wheel', e => { e.preventDefault(); if (!S.walk) zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (S.mode === 'town') TP.dist = Math.max(2.5, Math.min(14, TP.dist * Math.exp(e.deltaY * 0.0012))); else if (!S.walk) zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   function zoom(k) { O.r = Math.max(O.rad * 0.15, Math.min(O.max, O.r * k)); dirty = true; }
   function pan(dx, dy) {
     const k = (O.r * 2 * Math.tan((cam.fov * Math.PI) / 360)) / stage.clientHeight;
@@ -473,7 +496,7 @@
     while (o && !o.userData.bid) o = o.parent;
     if (o) open(o.userData.bid);
   }
-  addEventListener('keydown', e => { if (S.walk) { keys[e.code] = 1; if (e.code === 'Escape') setWalk(false); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
+  addEventListener('keydown', e => { if (S.mode === 'town') { keys[e.code] = 1; if (e.code === 'Space') { jump(); e.preventDefault(); } if (e.code.startsWith('Arrow')) e.preventDefault(); } else if (S.walk) { keys[e.code] = 1; if (e.code === 'Escape') setWalk(false); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
   addEventListener('keyup', e => { keys[e.code] = 0; });
 
   const pad = $('#joy'), knob = $('#knob');
@@ -507,9 +530,9 @@
     readTheme(); show(); syncUI();
   }
   function setMode(m) {
-    S.mode = m;
     if (S.walk) setWalk(false);
-    show(); syncUI();
+    S.mode = m;
+    readTheme(); show(); syncUI();
   }
   function syncUI() {
     const d = K.byId[S.bid], th = themeOf(S.theme), one = S.mode === 'one';
@@ -521,7 +544,7 @@
       b.type = 'button';
       b.append(el('span', 'tab-code', 'ABCDE'[i]), el('span', '', t.name));
       b.setAttribute('aria-pressed', t.id === S.theme);
-      b.addEventListener('click', () => setTheme(t.id));
+      b.addEventListener('click', () => { if (S.mode === 'town') { S.theme = t.id; syncUI(); } else setTheme(t.id); });
       tabs.append(b);
     });
     const list = $('#blist');
@@ -531,7 +554,7 @@
       b.type = 'button';
       b.append(el('span', 'tab-code', code(x)), el('span', '', x.name));
       b.setAttribute('aria-pressed', one && x.id === S.bid);
-      b.addEventListener('click', () => open(x.id));
+      b.addEventListener('click', () => (S.mode === 'town' ? travel(x.id) : open(x.id)));
       list.append(b);
     });
     $('#i-code').textContent = one ? 'THEME ' + code(d)[0] + ' / ' + code(d) : 'THEME ' + 'ABCDE'[K.themes.indexOf(th)];
@@ -661,16 +684,340 @@
   }
 
   let last = performance.now();
+
+  /* ══ 街を歩く: 23棟を一つの街に置き、分身の人物を後ろから見ながら歩いて回る ══ */
+  const TOWN = { built: false, g: new T.Group(), lots: [], blocks: [], roads: [], npcs: [], found: new Set(), got: new Set(), items: [], pos: [3, 0, 16], live: false, vy: 0, air: false, indoor: false, ph: 0 };
+  const TP = { yaw: 0, pitch: 0.2, dist: 6, d: 6 };
+  const DIST = [
+    { n: '住宅街', ids: ['sumiyoshi', 'tounoie', 'schroder', 'masuzawa', 'skyhouse'], fill: 'house' },
+    { n: '文化・官庁街', ids: ['nmwa', 'smt', 'nakagin', 'kanazawa21', 'cathedral', 'yoyogi'], fill: 'city' },
+    { n: '社寺の杜', ids: ['taian', 'ise', 'izumo', 'horyuji', 'nandaimon'], fill: 'tree' },
+    { n: '古典の丘公園', ids: ['parthenon', 'pantheon', 'hagia'], fill: 'tree' },
+    { n: '郊外の森', ids: ['farnsworth', 'savoye', 'karuizawa', 'fallingwater'], fill: 'forest', wide: 1 }
+  ];
+  try { const sv = JSON.parse(localStorage.getItem('kenchiku-town') || '{}'); (sv.found || []).forEach(i => TOWN.found.add(i)); (sv.got || []).forEach(i => TOWN.got.add(i)); } catch (e) { /* 保存が使えない環境では毎回はじめから */ }
+  const saveTown = () => { try { localStorage.setItem('kenchiku-town', JSON.stringify({ found: [...TOWN.found], got: [...TOWN.got] })); } catch (e) { /* 同上 */ } };
+
+  // 人物（ヘルメットをかぶった見学者）。腕と脚は付け根で振れる
+  function figure(c) {
+    const g = new T.Group(), mat = col => new T.MeshStandardMaterial({ color: col, roughness: 0.8 });
+    const part = (geo, m, x, y, z, par) => { const me = new T.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; (par || g).add(me); return me; };
+    const skin = mat(0xe2b594), top = mat(c[0]), bot = mat(c[1]);
+    part(new T.BoxGeometry(0.36, 0.5, 0.2), top, 0, 1.12, 0);
+    part(new T.SphereGeometry(0.115, 14, 10), skin, 0, 1.52, 0);
+    if (c[2]) { const h = part(new T.SphereGeometry(0.135, 14, 8, 0, 6.3, 0, 1.6), mat(c[2]), 0, 1.545, 0); h.scale.y = 0.85; part(new T.CylinderGeometry(0.15, 0.15, 0.02, 14), mat(c[2]), 0, 1.545, 0.03); }
+    else part(new T.SphereGeometry(0.122, 12, 8, 0, 6.3, 0, 1.5), mat(c[3] || 0x2b2320), 0, 1.535, -0.01);
+    const limb = (x, y, len, w, m, foot) => { const p = new T.Group(); p.position.set(x, y, 0); part(new T.BoxGeometry(w, len, w), m, 0, -len / 2, 0, p); if (foot) part(new T.BoxGeometry(w + 0.01, 0.06, 0.22), mat(0x30302e), 0, -len + 0.03, 0.05, p); else part(new T.SphereGeometry(w * 0.55, 8, 6), skin, 0, -len, 0, p); g.add(p); return p; };
+    g.userData.L = [limb(-0.1, 0.87, 0.84, 0.13, bot, 1), limb(0.1, 0.87, 0.84, 0.13, bot, 1), limb(-0.235, 1.34, 0.52, 0.09, top), limb(0.235, 1.34, 0.52, 0.09, top)];
+    return g;
+  }
+  const swing = (f, ph, amp) => { const L = f.userData.L, a = Math.sin(ph) * amp; L[0].rotation.x = a; L[1].rotation.x = -a; L[2].rotation.x = -a * 0.8; L[3].rotation.x = a * 0.8; };
+  const hero = new T.Group(), HERO = { kind: '', fig: null, amp: 0, run: 0, t: 0 };
+  hero.visible = false;
+  scene.add(hero);
+  // 人物モデル（VRoid 公式サンプルを軽くしたもの）。読めるまでは簡易な人物で歩く
+  const AV = {};
+  function loadAvatars(base) {
+    if (!T.GLTFLoader) return;
+    K.script(base + 'avatars.js').then(() => {
+      const D = window.__AVATARS || {};
+      delete window.__AVATARS;
+      return Promise.all(Object.entries(D).map(([k, d]) => new Promise(res => {
+        try {
+          new T.GLTFLoader().parse(K.b64(d), '', gl => {
+            const root = gl.scene, B = {}, g = new T.Group();
+            root.traverse(o => {
+              if (o.userData.bone) B[o.userData.bone] = o;
+              if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; if (/SKIN|Face_00/.test(o.material.name)) o.material.color.setRGB(0.93, 0.74, 0.64); }
+            });
+            root.rotation.y = Math.PI;                     // VRM は -z 向き。こちらの決まり（+z が正面）に合わせる
+            g.add(root);
+            const hipY = B.hips ? B.hips.position.y : 0, r = (b, x, y, z) => { if (B[b]) B[b].rotation.set(x, y, z); };
+            g.userData.pose = (ph, amp, run, t) => {
+              const A = amp * (0.5 + run * 0.45);
+              [['left', 1], ['right', -1]].forEach(([n, sd], i) => {
+                const q = ph + i * Math.PI, sn = Math.sin(q);
+                r(n + 'UpperLeg', sn * A * (0.82 - run * 0.12) + run * amp * 0.1, 0, 0);
+                r(n + 'LowerLeg', -(Math.max(0, Math.sin(q - 1.9)) * A * (1.15 + run * 0.55) + amp * 0.05), 0, 0);
+                r(n + 'Foot', Math.max(0, -sn) * A * 0.35, 0, 0);
+                r(n + 'UpperArm', -sn * A * (0.7 + run * 0.15), 0, sd * 1.33);
+                r(n + 'LowerArm', 0, -sd * (0.12 + amp * 0.2 + run * amp * 0.95 + Math.max(0, -sn) * A * 0.3), 0);
+                r(n + 'Hand', 0, 0, sd * 0.12);
+              });
+              if (B.hips) { B.hips.position.y = hipY + Math.abs(Math.cos(ph)) * 0.025 * amp * (1 + run); B.hips.rotation.set(amp * (0.03 + run * 0.14), Math.sin(ph) * A * 0.14, 0); }
+              r('spine', Math.sin(t * 1.7) * 0.012, -Math.sin(ph) * A * 0.18, 0);
+              r('chest', 0, -Math.sin(ph) * A * 0.1, 0);
+              r('neck', 0, 0, 0);
+              r('head', -amp * run * 0.08 + Math.sin(t * 0.9) * 0.02 * (1 - amp), Math.sin(t * 0.37) * 0.14 * (1 - amp), 0);
+            };
+            g.userData.pose(0, 0, 0, 0);
+            AV[k] = g;
+            res();
+          }, () => res());
+        } catch (e) { res(); }
+      })));
+    }).then(() => { if (AV[HERO.kind]) setHero(HERO.kind); });
+  }
+  function setHero(kind) {
+    if (HERO.fig) hero.remove(HERO.fig);
+    HERO.kind = kind;
+    HERO.fig = AV[kind] || (K.character ? K.character(kind) : figure([0x2a5db0, 0x3a3f4a, 0xf2c230]));
+    hero.add(HERO.fig);
+    try { localStorage.setItem('kenchiku-hero', kind); } catch (e) { /* 保存できなくても動く */ }
+    dirty = true;
+  }
+  let savedHero = 'girl';
+  try { savedHero = localStorage.getItem('kenchiku-hero') === 'boy' ? 'boy' : 'girl'; } catch (e) { /* 同上 */ }
+  setHero(savedHero);
+  function heroAnim(dt, moving, run) {
+    HERO.t += dt;
+    HERO.amp += ((moving ? 1 : 0) - HERO.amp) * Math.min(1, dt * 9);
+    HERO.run += ((moving && run ? 1 : 0) - HERO.run) * Math.min(1, dt * 6);
+    if (HERO.fig.userData.pose) HERO.fig.userData.pose(TOWN.ph, HERO.amp, HERO.run, HERO.t); else swing(HERO.fig, TOWN.ph, moving ? 0.6 : 0);
+  }
+  function buildTown() {
+    if (TOWN.built) return;
+    TOWN.built = true;
+    const tg = TOWN.g, AV = 7, ST = 5.5, r = K.texTools.rng(2024), b = K.box;
+    const strip = (w, l, kind, x, z, y) => {          // 道路や敷地の地面
+      const geo = new T.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2);
+      const P = geo.attributes.position, size = K.ground(kind).size, uv = new Float32Array(P.count * 2);
+      for (let i = 0; i < P.count; i++) { uv[i * 2] = (P.getX(i) + x) / size; uv[i * 2 + 1] = -(P.getZ(i) + z) / size; }
+      geo.setAttribute('uv', new T.BufferAttribute(uv, 2));
+      const m = new T.Mesh(geo, gmat(kind, false)); m.position.set(x, y, z); m.receiveShadow = true; m.userData.keep = 1; tg.add(m);
+    };
+    const used = new Set();
+    DIST.forEach(D => { D.ids = D.ids.filter(id => K.byId[id]); D.ids.forEach(id => used.add(id)); });
+    K.list.forEach(d => { if (!used.has(d.id)) DIST[1].ids.push(d.id); });
+    let z = 0, prevN = 0, X = 0;
+    DIST.forEach((D, di) => {
+      const lots = D.ids.map(id => { const g = model(id), bx = D.wide ? g.userData.wide : g.userData.full; return { id, g, D, bx, wide: D.wide ? 1 : 0, w: bx.max.x - bx.min.x + 5, d: bx.max.z - bx.min.z + 5, solid: !!K.byId[id].solid }; });
+      const Q = [{ sx: -1, n: 1 }, { sx: 1, n: 1 }, { sx: -1, n: 0 }, { sx: 1, n: 0 }];
+      Q.forEach(q => { q.x = AV + 5; q.items = []; });
+      lots.slice().sort((a, c) => c.w - a.w).forEach(L => { const q = Q.reduce((a, c) => (a.x <= c.x ? a : c)); q.items.push(L); L.q = q; L.off = q.x; q.x += L.w + 8; });
+      const depth = n => Math.max(12, ...lots.filter(L => L.q.n === n).map(L => L.d)) + 4;
+      const Dn = depth(1), Ds = depth(0);
+      if (di) z -= prevN + ST + 12 + Ds + ST;
+      prevN = Dn; D.z = z;
+      lots.forEach(L => {
+        const q = L.q, cx = q.sx * (L.off + L.w / 2), bx = L.bx, mx = (bx.min.x + bx.max.x) / 2;
+        if (q.n) { L.rot = 0; L.px = cx - mx; L.pz = z - ST - 2.5 - bx.max.z; } else { L.rot = Math.PI; L.px = cx + mx; L.pz = z + ST + 2.5 + bx.max.z; }
+        L.cs = Math.cos(L.rot); L.sn = Math.sin(L.rot);
+        const zc = q.n ? z - ST - L.d / 2 : z + ST + L.d / 2;
+        L.rect = [cx - L.w / 2, cx + L.w / 2, zc - L.d / 2, zc + L.d / 2];
+        L.cx = cx; L.cz = zc; L.rad = Math.hypot(L.w, L.d) / 2;
+        const hb = L.g.userData.bb, hx = (hb.min.x + hb.max.x) / 2;
+        L.front = [L.px + hx * L.cs, q.n ? z - ST + 1.2 : z + ST - 1.2, q.n ? 0 : Math.PI];
+        L.box = bx.clone().expandByScalar(0.4);
+        L.cols = L.g.userData.col.filter(o => { const u = o.userData; return !u.noCollide && !u.far && (!u.ctx || L.wide || u.near); });
+        L.doors = L.g.userData.doors || [];
+        const kind = SET[L.id] || 'grass';
+        if (kind !== 'grass' && !L.wide) strip(L.w, L.d, kind, cx, zc, -0.062);
+        TOWN.lots.push(L);
+      });
+      // 空いた区画を、街なみ（ビル・家）や木で埋める
+      const filler = (kind, cx, zf, north, w, d, h) => {
+        const q = new T.Group(), s = north ? -1 : 1, cz = zf + (s * d) / 2, f = -s * (d / 2 + 0.03);
+        q.position.set(cx, 0, cz);
+        if (kind === 'city') {
+          b(q, w, h, d, 0, 0, 0, ['white', 'grey', 'concS', 'hsred'][Math.floor(r() * 4)]);
+          b(q, w - 1.6, 2.5, 0.08, 0, 0.25, f, 'blackst');
+          for (let y = 3.6; y + 1.7 < h; y += 3.2) { b(q, w - 1.2, 1.5, 0.08, 0, y, f, 'blackst'); [-1, 1].forEach(e => b(q, 0.08, 1.5, d - 1.2, e * (w / 2 + 0.03), y, 0, 'blackst')); }
+        } else {
+          b(q, w, h, d, 0, 0, 0, r() < 0.5 ? 'tsuchikabe' : 'boards');
+          K.roof(q, w + 0.9, d + 0.9, 1.5 + r(), 0, h, 0, 'kawara', { roof: 0 });
+          b(q, 0.9, 2, 0.06, -w * 0.2, 0.1, f, 'woodd'); b(q, 1.6, 1.1, 0.06, w * 0.2, 1.0, f, 'blackst');
+          if (h > 4.5) b(q, w * 0.6, 1.1, 0.06, 0, 3.6, f, 'blackst');
+        }
+        tg.add(q);
+        TOWN.blocks.push([cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2]);
+      };
+      Q.forEach(q => {
+        const n = D.fill === 'city' ? 3 : D.fill === 'house' ? 4 : 0;
+        for (let i = 0; i < n; i++) {
+          const w = D.fill === 'city' ? 14 + r() * 12 : 7 + r() * 4, d = D.fill === 'city' ? 14 + r() * 8 : 7 + r() * 3, h = D.fill === 'city' ? 12 + r() * 26 : 3.2 + r() * 3;
+          filler(D.fill, q.sx * (q.x + w / 2), q.n ? z - ST - 1.5 : z + ST + 1.5, q.n, w, d, h);
+          q.x += w + (D.fill === 'city' ? 5 : 2.5);
+        }
+        if (D.fill === 'house' || D.fill === 'city') q.items.forEach(L => {            // 建物どうしのすき間にも1軒
+          const gap = 8, w = Math.min(gap - 2, D.fill === 'city' ? 6 : 5.5);
+          filler(D.fill === 'city' ? 'city' : 'house', q.sx * (L.off + L.w + gap / 2), q.n ? z - ST - 1.5 : z + ST + 1.5, q.n, w, 8 + r() * 4, D.fill === 'city' ? 9 + r() * 12 : 3.5 + r() * 2.5);
+        });
+      });
+      D.x1 = Math.max(...Q.map(q => q.x)) + 6;
+      X = Math.max(X, D.x1);
+      TOWN.roads.push([-D.x1, D.x1, z - ST, z + ST]);
+    });
+    const z0 = 26, z1 = z - prevN - ST - 14;
+    TOWN.roads.push([-AV, AV, z1, z0]);
+    TOWN.bounds = [-X - 20, X + 20, z1 - 20, z0 + 20];
+    TOWN.roads.forEach(R => {
+      const w = R[1] - R[0], l = R[3] - R[2], cx = (R[0] + R[1]) / 2, cz = (R[2] + R[3]) / 2, ns = l > w;
+      strip(w, l, 'paving', cx, cz, -0.058);
+      strip(ns ? w - 4.4 : w, ns ? l : l - 4.4, 'asphalt', cx, cz, -0.05);
+      const n = Math.floor((ns ? l : w) / 9);                                          // 中央の破線
+      for (let i = 0; i < n; i++) { const t = -(ns ? l : w) / 2 + 4.5 + i * 9; b(tg, ns ? 0.14 : 3, 0.012, ns ? 3 : 0.14, cx + (ns ? 0 : t), -0.045, cz + (ns ? t : 0), 'white'); }
+    });
+    // 木: 並木・社寺の杜・公園・郊外の森
+    const free = (x, zz, m) => !TOWN.lots.some(L => x > L.rect[0] - m && x < L.rect[1] + m && zz > L.rect[2] - m && zz < L.rect[3] + m) && !TOWN.roads.some(R => x > R[0] - 1 && x < R[1] + 1 && zz > R[2] - 1 && zz < R[3] + 1) && !TOWN.blocks.some(B => x > B[0] - 2 && x < B[1] + 2 && zz > B[2] - 2 && zz < B[3] + 2);
+    for (let zz = z0 - 6; zz > z1 + 6; zz -= 17) [-1, 1].forEach(e => { const x = e * (AV + 2.6); if (free(x, zz, 1)) K.tree(tg, x, 0, zz, 7 + r() * 2, { r: 2.4, seed: Math.round(zz * 3 + e) }); });
+    DIST.forEach(D => {
+      const n = D.fill === 'forest' ? 90 : D.fill === 'tree' ? 34 : 8;
+      for (let i = 0, k = 0; i < n && k < n * 6; k++) {
+        const x = (r() * 2 - 1) * (D.x1 + 14), zz = D.z + (r() * 2 - 1) * 46;
+        if (!free(x, zz, D.fill === 'forest' ? 0.5 : 3)) continue;
+        i++;
+        const h = D.fill === 'forest' ? 11 + r() * 8 : 6 + r() * 6;
+        K.tree(tg, x, 0, zz, h, r() < (D.fill === 'forest' ? 0.45 : 0.15) ? { kind: 'conifer', seed: i * 7 + 1 } : { r: h * 0.3, seed: i * 7 + 2 });
+      }
+    });
+    K.bake(tg);
+    tg.updateMatrixWorld(true);
+    const keep = tg.children.filter(o => o.userData.keep);
+    keep.forEach(o => tg.remove(o));
+    batch(tg, new T.Box3(new T.Vector3(-1e5, -1e5, -1e5), new T.Vector3(1e5, 1e5, 1e5)));
+    keep.forEach(o => tg.add(o));
+    // 集めるもの: 作り込んだ建物の各部屋に「見どころの印」、通りに「かけら」
+    const put = (x, y, zz, kind, lot, name) => TOWN.items.push({ x, y, z: zz, kind, lot, name });
+    TOWN.lots.forEach(L => { if (L.solid) (K.byId[L.id].floors || []).forEach((f, i) => { if (i) put(L.px + f.x * L.cs + f.z * L.sn, f.y + 1.0, L.pz - f.x * L.sn + f.z * L.cs, 1, L, f.n); }); });
+    TOWN.roads.forEach(R => { const w = R[1] - R[0], l = R[3] - R[2], ns = l > w, n = Math.floor((ns ? l : w) / 24); for (let i = 1; i < n; i++) { const t = (ns ? R[2] : R[0]) + i * 24; put(ns ? (i % 2 ? 5.9 : -5.9) : t, 1.0, ns ? t : (R[2] + R[3]) / 2 + (i % 2 ? 4.4 : -4.4), 0); } });
+    const dummy = new T.Object3D();
+    TOWN.inst = [0, 1].map(k => {
+      const list = TOWN.items.filter(it => it.kind === k);
+      const im = new T.InstancedMesh(new T.OctahedronGeometry(k ? 0.2 : 0.16), new T.MeshStandardMaterial({ color: k ? 0xffd34a : 0x62c8ff, emissive: k ? 0xffb300 : 0x1e90ff, emissiveIntensity: 2.2, roughness: 0.3 }), list.length);
+      list.forEach((it, i) => { it.im = im; it.i = i; it.key = k + ':' + i; dummy.position.set(it.x, it.y, it.z); dummy.scale.setScalar(TOWN.got.has(it.key) ? 0 : 1); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); if (TOWN.got.has(it.key)) it.done = 1; });
+      im.frustumCulled = false; tg.add(im);
+      return im;
+    });
+    // 通りを歩く人
+    const cols = [[0x8a4b3a, 0x2d3440], [0x4d6b52, 0x51463c], [0xc9c3b4, 0x394a63], [0x6b5b8a, 0x2f2f33], [0xb98a2e, 0x3b3b3b], [0x3f6f8c, 0x6a6258]];
+    TOWN.roads.forEach((R, ri) => { const w = R[1] - R[0], l = R[3] - R[2], ns = l > w; [-1, 1].forEach((e, k) => { const f = figure(cols[(ri * 2 + k) % cols.length].concat([0, [0x2b2320, 0x5a4636, 0x8c8c8c][(ri + k) % 3]])); tg.add(f); TOWN.npcs.push({ f, ns, a: ns ? R[2] + 3 : R[0] + 3, b: ns ? R[3] - 3 : R[1] - 3, c: ns ? e * (AV - 1.1) : (R[2] + R[3]) / 2 + e * (ST - 1.1), t: r(), dir: e, sp: 1.1 + r() * 0.5, ph: r() * 6 }); }); });
+  }
+
+  const lotAt = (x, z) => TOWN.lots.find(L => { const dx = x - L.px, dz = z - L.pz, lx = L.cs * dx - L.sn * dz, lz = L.sn * dx + L.cs * dz; return lx > L.box.min.x && lx < L.box.max.x && lz > L.box.min.z && lz < L.box.max.z; });
+  function jump() { if (!TOWN.air) { TOWN.air = true; TOWN.vy = 4.7; } }
+  function travel(id) {
+    const L = TOWN.lots.find(l => l.id === id);
+    if (!L) return;
+    W.x = L.front[0]; W.z = L.front[1]; W.y = 0; TP.yaw = L.front[2]; TP.pitch = 0.15; TOWN.air = false; hero.rotation.y = TP.yaw + Math.PI;
+  }
+  let toastT = 0;
+  function toast(t, big) { const e = $('#toast'); e.textContent = t; e.className = big ? 'show big' : 'show'; clearTimeout(toastT); toastT = setTimeout(() => { e.className = ''; }, big ? 4200 : 2200); }
+  function stepTown(dt) {
+    let mx = joy.x, mz = joy.y;
+    if (keys.KeyW || keys.ArrowUp) mz -= 1;
+    if (keys.KeyS || keys.ArrowDown) mz += 1;
+    if (keys.KeyA) mx -= 1;
+    if (keys.KeyD) mx += 1;
+    if (keys.ArrowLeft) TP.yaw += 1.8 * dt;
+    if (keys.ArrowRight) TP.yaw -= 1.8 * dt;
+    const len = Math.hypot(mx, mz);
+    if (len > 1) { mx /= len; mz /= len; }
+    const run = keys.ShiftLeft || keys.ShiftRight || TOWN.run, sp = TOWN.indoor ? (run ? 3 : 1.9) : run ? 9 : 4.6;
+    const sn = Math.sin(TP.yaw), cs = Math.cos(TP.yaw), dx = (sn * mz + cs * mx) * sp * dt, dz = (cs * mz - sn * mx) * sp * dt;
+    const L = lotAt(W.x, W.z);
+    let gy = 0;
+    TOWN.act = L;
+    if (L && L.solid) {
+      cols = L.cols; doors = L.doors;
+      const ox = W.x - L.px, oz = W.z - L.pz;
+      W.x = L.cs * ox - L.sn * oz; W.z = L.sn * ox + L.cs * oz;
+      slide(L.cs * dx - L.sn * dz, 0); slide(0, L.sn * dx + L.cs * dz);
+      const f = probe(W.x, W.y + STEP + 0.1, W.z, 0, -1, 0, 40);
+      gy = f ? f.point.y : 0;
+      TOWN.indoor = !!probe(W.x, W.y + 1.2, W.z, 0, 1, 0, 9);
+      TOWN.lx = W.x; TOWN.lz = W.z;
+      const nx = W.x, nz = W.z;
+      W.x = L.px + nx * L.cs + nz * L.sn; W.z = L.pz - nx * L.sn + nz * L.cs;
+    } else {
+      cols = null; TOWN.indoor = false;
+      const hit = (x, z) => TOWN.blocks.some(B => x > B[0] - 0.3 && x < B[1] + 0.3 && z > B[2] - 0.3 && z < B[3] + 0.3);
+      const B = TOWN.bounds;
+      if (!hit(W.x + dx, W.z)) W.x = Math.max(B[0], Math.min(B[1], W.x + dx));
+      if (!hit(W.x, W.z + dz)) W.z = Math.max(B[2], Math.min(B[3], W.z + dz));
+    }
+    if (TOWN.air) { TOWN.vy -= 14 * dt; W.y += TOWN.vy * dt; if (W.y <= gy && TOWN.vy < 0) { W.y = gy; TOWN.air = false; } }
+    else W.y = gy > W.y ? Math.min(gy, W.y + 2.8 * dt) : Math.max(gy, W.y - 7 * dt);
+    // 人物の向きと歩く動き
+    hero.position.set(W.x, W.y, W.z);
+    if (len > 0.05) { const a = Math.atan2(dx, dz); let d = a - hero.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); hero.rotation.y += d * Math.min(1, dt * 12); TOWN.ph += dt * (2.2 + sp * 1.15); }
+    heroAnim(dt, len > 0.05, run && !TOWN.indoor);
+    TOWN.npcs.forEach(n => { n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); });
+    // 遠い建物は描かない。灯りは今いる建物だけ
+    let near = null, nd = 1e9;
+    TOWN.lots.forEach(l => { const d = Math.hypot(W.x - l.cx, W.z - l.cz) - l.rad; l.g.visible = d < 330; const on = l === L || d < 6; l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; }); if (d < nd) { nd = d; near = l; } });
+    if (nd > 16) near = null;
+    if (near !== TOWN.near) {
+      TOWN.near = near;
+      if (near) {
+        const d = K.byId[near.id];
+        S.bid = near.id; S.theme = d.theme;
+        if (!TOWN.found.has(near.id)) { TOWN.found.add(near.id); saveTown(); toast(`発見！ ${d.name}（${d.arch}・${d.year}）`, 1); }
+        syncUI();
+      }
+      townHud();
+    }
+    // 印を集める
+    for (const it of TOWN.items) {
+      if (it.done || Math.abs(it.x - W.x) > 1.1 || Math.abs(it.z - W.z) > 1.1 || Math.abs(it.y - W.y - 1) > 1.3) continue;
+      it.done = 1; TOWN.got.add(it.key); saveTown();
+      const m = new T.Matrix4().makeScale(0, 0, 0); it.im.setMatrixAt(it.i, m); it.im.instanceMatrix.needsUpdate = true;
+      if (it.kind) { const all = TOWN.items.filter(q => q.lot === it.lot), n = all.filter(q => q.done).length; toast(n === all.length ? `制覇！ ${K.byId[it.lot.id].name} の見どころを全部回った` : `「${it.name}」 ${n}/${all.length}`, n === all.length); }
+      townHud();
+    }
+    if ((TOWN.mt = (TOWN.mt || 0) + dt) > 0.15) { TOWN.mt = 0; drawMini(); }
+  }
+  function townCam() {
+    const L = TOWN.act, hy = W.y + 1.5, cp = Math.cos(TP.pitch), ex = Math.sin(TP.yaw) * cp, ey = Math.sin(TP.pitch), ez = Math.cos(TP.yaw) * cp;
+    let want = TOWN.indoor ? Math.min(TP.dist, 2.8) : TP.dist;
+    if (L && L.solid && cols) { const h = probe(TOWN.lx, hy, TOWN.lz, L.cs * ex - L.sn * ez, ey, L.sn * ex + L.cs * ez, want + 0.3); if (h) want = Math.max(0, h.distance - 0.3); }
+    TP.d += (want - TP.d) * (want < TP.d ? 1 : 0.12);
+    const fp = TP.d < 0.9;                          // 壁が近い室内では、自分の目線に切り替わる
+    hero.visible = !fp;
+    cam.fov = fp ? 72 : 58;
+    if (fp) cam.position.set(W.x, hy + 0.02, W.z); else cam.position.set(W.x + ex * TP.d, Math.max(W.y + 0.3, hy + ey * TP.d), W.z + ez * TP.d);
+    cam.rotation.set(-TP.pitch, TP.yaw, 0);
+    cam.near = fp ? 0.05 : 0.15; cam.far = 1600;
+    scene.fog.near = 160; scene.fog.far = 560;
+    sun.position.set(W.x, W.y, W.z).addScaledVector(SUN, 160);
+    sun.target.position.set(W.x, W.y, W.z);
+    const sc = sun.shadow.camera;
+    if (sc.right !== 60) { sc.left = sc.bottom = -60; sc.right = sc.top = 60; sc.near = 20; sc.far = 420; sc.updateProjectionMatrix(); }
+    cam.updateProjectionMatrix();
+  }
+  function townHud() {
+    const n = TOWN.near, d = n && K.byId[n.id], D = DIST.find(q => W.z > q.z - 60 && W.z < q.z + 60) || DIST[0];
+    $('#t-where').textContent = d ? d.name : D.n;
+    $('#t-sub').textContent = d ? `${d.arch}・${d.year}` : '建物に近づくと名前が出ます';
+    const k1 = TOWN.items.filter(i => i.kind), k0 = TOWN.items.filter(i => !i.kind);
+    $('#t-prog').textContent = `発見 ${TOWN.found.size}/${TOWN.lots.length}　見どころ ${k1.filter(i => i.done).length}/${k1.length}　かけら ${k0.filter(i => i.done).length}/${k0.length}`;
+    $('#tlook').hidden = !n;
+  }
+  function drawMini() {
+    const c = $('#mini'), B = TOWN.bounds;
+    if (!B) return;
+    const w = c.width, h = c.height, x = c.getContext('2d'), k = Math.min(w / (B[1] - B[0]), h / (B[3] - B[2])), X = v => (v - B[0]) * k + (w - (B[1] - B[0]) * k) / 2, Z = v => (v - B[2]) * k + (h - (B[3] - B[2]) * k) / 2;
+    x.clearRect(0, 0, w, h);
+    x.fillStyle = 'rgba(232,236,228,0.9)'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#9aa0a6'; TOWN.roads.forEach(R => x.fillRect(X(R[0]), Z(R[2]), (R[1] - R[0]) * k, (R[3] - R[2]) * k));
+    TOWN.lots.forEach(L => { x.fillStyle = TOWN.found.has(L.id) ? '#1d4fd8' : '#6d7277'; const s = Math.max(5, Math.min(L.w, L.d) * k); x.fillRect(X(L.cx) - s / 2, Z(L.cz) - s / 2, s, s); });
+    x.save(); x.translate(X(W.x), Z(W.z)); x.rotate(-hero.rotation.y + Math.PI); x.fillStyle = '#e23a2e'; x.beginPath(); x.moveTo(0, -7); x.lineTo(5, 5); x.lineTo(0, 2); x.lineTo(-5, 5); x.closePath(); x.fill(); x.restore();
+  }
+  $('#jump').addEventListener('click', jump);
+  $('#who').addEventListener('click', () => setHero(HERO.kind === 'girl' ? 'boy' : 'girl'));
+  $('#run').addEventListener('click', e => { TOWN.run = !TOWN.run; e.currentTarget.setAttribute('aria-pressed', !!TOWN.run); });
+  $('#tlook').addEventListener('click', () => { if (TOWN.near) open(TOWN.near.id); });
+
   function tick(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (S.walk && stepWalk(dt)) dirty = true;
+    if (S.mode === 'town') { stepTown(dt); dirty = true; } else if (S.walk && stepWalk(dt)) dirty = true;
     if (dirty) {
       dirty = false;
       placeCam();
       R.render(scene, cam);
       if (S.mode === 'space') moveLabels();
-      hqAt = now + 350; ptOn = false;
+      hqAt = S.mode === 'town' ? 0 : now + 350; ptOn = false;
       if (ptStat) ptStat.hidden = true;
     } else if (ptOn) ptStep();
     else if (hqAt && now > hqAt && !ptr.size) {
@@ -683,18 +1030,20 @@
   function start(saved) {
     const id = location.hash.slice(1);
     if (K.byId[id]) { S.bid = id; S.theme = K.byId[id].theme; S.mode = 'one'; }
-    else if (saved && K.byId[saved.bid]) { S.bid = saved.bid; S.theme = K.byId[saved.bid].theme; S.mode = saved.mode === 'one' ? 'one' : 'space'; }
+    else if (saved && K.byId[saved.bid]) { S.bid = saved.bid; S.theme = K.byId[saved.bid].theme; S.mode = saved.mode === 'one' ? 'one' : saved.mode === 'space' ? 'space' : 'town'; }
+    else S.mode = 'town';
     R.setSize(stage.clientWidth || 300, stage.clientHeight || 300, false);
     cam.aspect = (stage.clientWidth || 300) / (stage.clientHeight || 300);
     initPost();
     readTheme(); show(); syncUI();
     requestAnimationFrame(tick);
+    loadAvatars('assets/');
     window.__app.ready = true;
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
   window.__meshCount = () => { let n = 0; world.traverse(o => { if (o.isMesh && o.visible) n++; }); return n; };
-  window.__app = { O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
+  window.__app = { TOWN, TP, travel, HERO, AV, setHero, tstep: stepTown, O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
   const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/'), loadSky('assets/')]).then(() => start(saved));
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 })();

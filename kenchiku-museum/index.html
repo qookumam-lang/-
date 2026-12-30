@@ -58,6 +58,21 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #hud{display:none}
 .walking #hud{display:block}
 .walking #info,.walking #modes,.walking #zoom,.walking #labels{display:none}
+#thud{display:none}
+.town #thud,.town #hud{display:block}
+.town #floors,.town #exit,.town #walkhelp,.town #info,.town #zoom,.town #labels{display:none}
+#tbar{position:absolute;top:56px;left:12px;display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--panel) 86%,transparent);border:1px solid var(--line);max-width:62%}
+#tbar b{font-size:15px;font-family:"Shippori Mincho",serif;color:var(--ink)}
+#tbar span{font-size:11.5px;color:var(--mute)}
+#t-prog{font-variant-numeric:tabular-nums}
+#mini{position:absolute;top:56px;right:12px;border-radius:8px;border:1px solid var(--line);box-shadow:0 1px 6px rgba(0,0,0,.18)}
+#tbtn{position:absolute;right:14px;bottom:20px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+#tbtn button{padding:10px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13px;font-weight:500;color:var(--ink);box-shadow:0 1px 5px rgba(0,0,0,.16)}
+#tbtn #tlook{background:var(--accent);color:#fff;border-color:transparent}
+#tbtn #run[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+#toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-8px);padding:9px 18px;border-radius:999px;background:rgba(20,26,34,.86);color:#fff;font-size:13px;font-weight:500;opacity:0;transition:opacity .35s,transform .35s;pointer-events:none;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.big{font-size:16px;padding:12px 24px;background:rgba(29,79,216,.92)}
 #exit{position:absolute;top:12px;right:12px;padding:7px 14px;border-radius:8px;background:var(--ink);color:var(--panel);font-weight:500;font-size:13px}
 #floors{position:absolute;top:12px;left:12px;right:118px;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 18px 2px 2px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}
 #floors::-webkit-scrollbar{display:none}
@@ -110,6 +125,7 @@ h2.sub{margin-top:16px}
     <div id="ptstat" hidden></div>
       <div id="labels"></div>
     <div id="modes" role="group" aria-label="表示の切り替え">
+      <button type="button" data-m="town">街を歩く</button>
       <button type="button" data-m="one">一棟</button>
       <button type="button" data-m="space">テーマ空間</button>
     </div>
@@ -123,6 +139,17 @@ h2.sub{margin-top:16px}
       <button type="button" id="zout" aria-label="縮小">－</button>
       <button type="button" id="ztop" aria-label="真上から見る・戻す">上</button>
       <button type="button" id="zhome" aria-label="視点を最初に戻す">戻</button>
+    </div>
+    <div id="thud">
+      <div id="tbar"><b id="t-where"></b><span id="t-sub"></span><span id="t-prog"></span></div>
+      <canvas id="mini" width="120" height="190" aria-label="街の地図"></canvas>
+      <div id="tbtn">
+        <button type="button" id="tlook" hidden>くわしく見る</button>
+        <button type="button" id="who">人物を替える</button>
+        <button type="button" id="run" aria-pressed="false">走る</button>
+        <button type="button" id="jump">ジャンプ</button>
+      </div>
+      <div id="toast" role="status"></div>
     </div>
     <div id="hud">
       <div id="floors" role="group" aria-label="立つ場所"></div>
@@ -201,6 +228,7 @@ h2.sub{margin-top:16px}
 
 <script src="vendor/three-bundle.js"></script>
 <script src="js/kit.js"></script>
+<script src="js/char.js"></script>
 <script src="js/buildings.js"></script>
 <script src="js/jhouse/sumiyoshi.js"></script>
 <script src="js/jhouse/tounoie.js"></script>
