@@ -95,10 +95,12 @@
     [1, 2].forEach(i => b(g, 0.012, h - 0.08, 0.016, xa + (w * i) / 3, y0 + 0.05, z, 'hinoki'));
   }
   // 手すり（横桟 3 本）。人の腰とひざの高さに桟が来るので歩行時に止まる
+  const RAILINV = new THREE.MeshBasicMaterial({ visible: false });
   function rail(g, ax, cc, a0, a1, y) {
     const L = a1 - a0, m = (a0 + a1) / 2, n = Math.max(1, Math.ceil(L / 0.95));
     const bx = (l, h, t, pos, yy) => (ax === 'x' ? b(g, t, h, l, cc, yy, pos, 'hinoki') : b(g, l, h, t, pos, yy, cc, 'hinoki'));
     for (let i = 0; i <= n; i++) bx(0.04, 0.93, 0.04, a0 + (L * i) / n, y);
+    { const me = bx(L, 0.93, 0.02, m, y); me.material = RAILINV; me.castShadow = false; }   // 階段の途中からも桟の下をくぐれないよう、見えない当たり板を入れる
     bx(L + 0.04, 0.05, 0.06, m, y + 0.93); bx(L, 0.04, 0.025, m, y + 0.40); bx(L, 0.04, 0.025, m, y + 0.66);
   }
   function chair(g, x, y, z, ry, m) {

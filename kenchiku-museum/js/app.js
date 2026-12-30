@@ -108,6 +108,7 @@
       full.copy(all);
       g.traverse(o => { if (!o.isMesh || !o.userData.ctx) return; if (o.parent.userData.isTree) { const tp = o.parent.getWorldPosition(new T.Vector3()); o.userData.near = tp.x >= lim.min.x && tp.x <= lim.max.x && tp.z >= lim.min.z && tp.z <= lim.max.z; return; } ob.setFromObject(o); o.userData.near = ob.min.x >= lim.min.x && ob.max.x <= lim.max.x && ob.min.z >= lim.min.z && ob.max.z <= lim.max.z && ob.max.y <= bb.max.y * 1.15 + 1; if (o.userData.near) full.union(ob); });
       g.userData.full = full;
+      batch(g, bb);
       g.userData.bb = bb;
       g.userData.all = all;
       built.set(id, g);
@@ -133,6 +134,22 @@
     sc.near = rad * 0.2; sc.far = rad * 6;
     sc.updateProjectionMatrix();
   }
+  /* 外から眺めるとき、カメラと建物のあいだに立つ隣のビルや木は隠す（どの向きからも建物が見えるように） */
+  const stRay = new T.Ray(), stBox = new T.Box3(), stV = new T.Vector3();
+  function seeThrough() {
+    if (S.mode !== 'one' || !curBB || !S.ctx) return;
+    const g = model(S.bid), c = curBB.getCenter(new T.Vector3()), s = curBB.getSize(new T.Vector3());
+    const pts = [c, c.clone().setY(curBB.min.y + s.y * 0.15), c.clone().setY(curBB.min.y + s.y * 0.85)];
+    const hid = {};
+    g.children.forEach(o => {                 // さえぎる物がある側は、その側の文脈をまとめて隠す（壁だけ消えて窓が残らないように）
+      if (!o.isMesh || !o.userData.ctx) return;
+      if (!o.userData.box) { o.geometry.computeBoundingBox(); o.userData.box = o.geometry.boundingBox.clone(); o.userData.flat = o.userData.box.max.y < 0.6; }
+      if (o.userData.flat || hid[o.userData.cell]) return;
+      const B = o.userData.box;
+      if (pts.some(p => { stV.copy(p).sub(cam.position); const d = stV.length(); stRay.set(cam.position, stV.normalize()); const h = stRay.intersectBox(B, stBox.min); return h && h.distanceTo(cam.position) < d - 0.5 && !B.containsPoint(p); })) hid[o.userData.cell] = 1;
+    });
+    g.children.forEach(o => { if (o.isMesh && o.userData.ctx && !o.userData.flat) o.visible = !hid[o.userData.cell]; });
+  }
   function placeCam() {
     if (S.walk) {
       cam.fov = 72;
@@ -145,6 +162,7 @@
       const sp = Math.sin(O.ph);
       cam.position.set(O.t.x + O.r * sp * Math.sin(O.th), O.t.y + O.r * Math.cos(O.ph), O.t.z + O.r * sp * Math.cos(O.th));
       cam.lookAt(O.t);
+      seeThrough();
       cam.near = Math.max(0.05, O.r / 25); cam.far = O.r * 14 + 300;
       scene.fog.near = O.r * 2.5; scene.fog.far = O.r * 12 + 280;
     }
@@ -245,11 +263,54 @@
     drawLabels();
     dirty = true;
   }
+  /* 描画の軽量化: 同じ素材・同じ表示条件の部品を1つにまとめて描く（部品数が数百→数十になる）。
+     もとの部品は画面には出さず、歩行の当たり判定用に取っておく */
+  function batch(g, bb) {
+    const col = [], groups = new Map(), v = new T.Vector3(), nm = new T.Matrix3();
+    const list = [], cb = new T.Box3();
+    const cell = o => {                       // 文脈は建物のどちら側にあるかで分けてまとめる（視線をさえぎる側だけ隠せるように）
+      if (!o.userData.ctx) return 0;
+      let top = o; while (top.parent && top.parent !== g) top = top.parent;
+      if (top !== o && !top.userData.isTree) return 'g' + top.id;      // まとまり（グループ）で置かれた隣家やビルは、その単位で扱う
+      const c = o.parent.userData.isTree ? o.parent.getWorldPosition(new T.Vector3()) : cb.setFromObject(o).getCenter(new T.Vector3());
+      return c.x < bb.min.x ? 1 : c.x > bb.max.x ? 2 : c.z < bb.min.z ? 3 : c.z > bb.max.z ? 4 : 5;   // 左・右・奥・手前（横にある物は前後にはみ出していても同じ側として扱う）
+    };
+    g.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.geometry.attributes.position && !o.geometry.attributes.uv1 && !o.isInstancedMesh) list.push(o); });
+    list.forEach(o => {
+      const u = o.userData, key = [o.material.uuid, u.roof ? 1 : 0, u.ctx ? 1 : 0, u.near ? 1 : 0, u.far ? 1 : 0, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0, o.renderOrder, cell(o)].join('|');
+      if (!groups.has(key)) groups.set(key, { src: o, cell: cell(o), pos: [], nor: [], uv: [] });
+      const G = groups.get(key), geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, M = o.matrixWorld, flip = M.determinant() < 0;
+      nm.getNormalMatrix(M);
+      for (let t = 0; t < P.count; t += 3) for (let k = 0; k < 3; k++) {
+        const i = t + (flip ? 2 - k : k);
+        v.fromBufferAttribute(P, i).applyMatrix4(M); G.pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); G.nor.push(v.x, v.y, v.z);
+        if (U) G.uv.push(U.getX(i), U.getY(i)); else G.uv.push(0, 0);
+      }
+      o.matrixAutoUpdate = false; o.matrix.copy(M); o.matrixWorld.copy(M);
+      o.parent.remove(o);
+      col.push(o);
+    });
+    groups.forEach(G => {
+      const geo = new T.BufferGeometry(), o = G.src;
+      geo.setAttribute('position', new T.Float32BufferAttribute(G.pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(G.nor, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(G.uv, 2));
+      const me = new T.Mesh(geo, o.material);
+      me.castShadow = o.castShadow; me.receiveShadow = o.receiveShadow; me.renderOrder = o.renderOrder;
+      ['roof', 'ctx', 'near', 'far'].forEach(k => { if (o.userData[k]) me.userData[k] = o.userData[k]; });
+      me.userData.cell = G.cell;
+      g.add(me);
+    });
+    g.userData.col = col;
+  }
   function applyVis() {
     ptScene = true;
     const one = S.mode === 'one', hide = one && S.roofOff && !S.walk;
     world.traverse(o => { if (o.userData.roof) o.visible = !hide; if (o.userData.ctx) o.visible = S.ctx && (S.mode === 'one' || !!o.userData.near); if (o.userData.far) o.visible = S.ctx && S.walk && S.mode === 'one'; });
     const n = K.clip.normal, bb = curBB;
+    const deep = one && !S.walk && S.cut !== 'off' && S.cut !== 'y' && model(S.bid).userData.all.min.y < -0.5;   // 地下のある建物は、断面で地面も一緒に切って地下を見せる
+    [groundMat].concat(Object.values(gmats)).forEach(m => { if ((m.clippingPlanes || []).length !== (deep ? 1 : 0)) { m.clippingPlanes = deep ? [K.clip] : []; m.needsUpdate = true; } });
     if (!one || S.walk || S.cut === 'off' || !bb) { n.set(-1, 0, 0); K.clip.constant = 1e6; }
     else if (S.cut === 'x') { n.set(-1, 0, 0); K.clip.constant = bb.max.x + (bb.min.x - bb.max.x) * S.cutv; }
     else if (S.cut === 'z') { n.set(0, 0, -1); K.clip.constant = bb.max.z + (bb.min.z - bb.max.z) * S.cutv; }
@@ -319,8 +380,7 @@
     if (!S.walk || !d.solid) { cols = null; return; }
     const g = model(S.bid);
     cols = []; doors = g.userData.doors || [];
-    g.updateMatrixWorld(true);
-    g.traverse(o => { if (o.isMesh && o.visible && !o.userData.noCollide) cols.push(o); });
+    g.userData.col.forEach(o => { const u = o.userData; if (!u.noCollide && !u.far && (!u.ctx || S.ctx)) cols.push(o); });
   }
   function probe(x, y, z, dx, dy, dz, len) {
     RC.set(rv1.set(x, y, z), rv2.set(dx, dy, dz)); RC.far = len;
@@ -331,8 +391,8 @@
   function slide(dx, dz) {                      // 1軸ずつ動かす（ぶつかった軸だけ止めるので、壁に沿って滑る）
     if (!dx && !dz) return;
     const nx = W.x + dx, nz = W.z + dz, cur = inDoor(W.x, W.z), nxt = inDoor(nx, nz);
-    if (cur && !nxt && ((dx && cur[6] === 'z') || (dz && cur[6] === 'x'))) return;      // 扉の中では横の枠を抜けない
-    if (!cur && !nxt) {
+    const dz_ = cur || nxt, through = dz_ && ((dx && dz_[6] === 'x') || (dz && dz_[6] === 'z'));   // 扉は、通り抜ける向きにだけ素通しする。横へ動くときは普通に壁で止まる
+    if (!through) {
       const l = Math.abs(dx + dz) + BODY, sx = Math.sign(dx), sz = Math.sign(dz);
       const m = Math.abs(dx + dz);                // ひざの高さは短く探る（階段の次の次の段を壁と見なさないため）
       if (probe(W.x, W.y + STEP + 0.07, W.z, sx, 0, sz, m + 0.12)) return;
@@ -631,6 +691,7 @@
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => ({ bid: S.bid, mode: S.mode }));
+  window.__meshCount = () => { let n = 0; world.traverse(o => { if (o.isMesh && o.visible) n++; }); return n; };
   window.__app = { O, S, open, setMode, setTheme, setWalk, applyVis, syncUI, gotoFloor, pt: () => pt && pt.samples, W, keys, step: dt => stepWalk(dt), hq: v => { S.hq = v; dirty = true; }, redraw: () => { dirty = true; } };
   const boot = saved => Promise.all([K.preload('assets/'), K.loadModels('assets/'), loadSky('assets/')]).then(() => start(saved));
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});

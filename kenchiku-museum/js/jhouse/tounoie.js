@@ -121,8 +121,9 @@
     g.add(q);
   }
   // 周囲のビル（形は推定）
-  function bldg(g, x0, x1, z0, z1, h, m, faces) {
-    const o = { ctx: 1 };
+  function bldg(G, x0, x1, z0, z1, h, m, faces) {
+    const o = { ctx: 1 }, g = new THREE.Group();   // 1棟を1まとまりに（視線をさえぎるときに棟ごと隠れる）
+    G.add(g);
     b(g, x1 - x0, h, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, m, o);
     faces.forEach(f => {
       for (let y = 3.6; y + 1.5 < h; y += 3.2) {
