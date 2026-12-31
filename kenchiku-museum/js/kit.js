@@ -75,6 +75,7 @@
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
     t.anisotropy = 8;
+    t.userData.keep = 1;                                   // 共用の素材（街でも模型でも使う）
     t.needsUpdate = true;
     return t;
   }
@@ -498,6 +499,7 @@
   K.ground = function (kind) {
     const d = GROUND[kind] || GROUND.grass;
     if (!gcache[kind]) gcache[kind] = { tex: IMG[d[0]] ? asTex(IMG[d[0]], true) : null, size: d[1] };
+    if (gcache[kind].tex) gcache[kind].tex.userData.src = 1;   // 地面は場面ごとに写しを作って送り直すので、元の絵を残す
     return gcache[kind];
   };
   /* 樹木: 幹と枝（樹皮の実写素材）に、葉むらを描いた透過の板を数百枚、樹冠の形に散らす。
@@ -525,6 +527,7 @@
     if (leafMats) return;
     const mk = c => new T.MeshStandardMaterial({ map: leafTex(c, c ? 31 : 17), alphaTest: 0.45, side: T.DoubleSide, roughness: 0.9, clippingPlanes: [K.clip] });
     leafMats = { broad: mk(0), conifer: mk(1) };
+    [leafMats.broad, leafMats.conifer].forEach(m => { if (m.map) m.map.userData.src = 1; });   // 季節の色へ塗り替えるときに元の絵を読むので、元を残す
     K.leafMats = leafMats;
     const bt = IMG.bark ? asTex(IMG.bark, true) : null;
     if (bt) bt.repeat.set(2, 3);

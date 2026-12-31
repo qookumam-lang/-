@@ -13,12 +13,16 @@
   const clear = (x, z, r) => TUBES.every(t => Math.hypot(x - t[0], z - t[1]) > t[2] + r + 0.5);
   const STAIR = t => t[2] > 3 && t[1] > 0, LIFT = t => t[2] > 3 && t[1] < 0;
 
+  const CEIL = new T.MeshStandardMaterial({ color: 0xf4f3ee, roughness: 0.9, emissive: 0xf4f3ee, emissiveIntensity: 0.32 });
   // チューブの穴をあけたプレート
   function plate(g, top, o) {
     const sh = new T.Shape([[-HW, -HW + 0.9], [HW, -HW + 0.9], [HW, HW - 0.9], [-HW, HW - 0.9]].map(p => new T.Vector2(p[0], p[1])));
     TUBES.forEach(t => { const h = new T.Path(); h.absarc(t[0], t[1], t[2] + 0.28, 0, PI * 2, true); sh.holes.push(h); });
     const geo = new T.ExtrudeGeometry(sh, { depth: PT, bevelEnabled: false, curveSegments: 10 }); geo.rotateX(PI / 2);
     const me = b(g, 1, 1, 1, 0, 0, 0, 'white', o); me.geometry = geo; me.scale.set(1, 1, 1); me.position.set(0, top, 0);
+    // 天井面: 下向きの面は地面の照り返し色を拾って茶色く見えるので、白い天井板を別に張って少し自ら明るくする
+    const cg = new T.ShapeGeometry(sh, 10); cg.rotateX(PI / 2);
+    const ce = new T.Mesh(cg, CEIL); ce.position.set(0, top - PT - 0.012, 0); ce.receiveShadow = false; ce.userData.noCollide = 1; g.add(ce);
     return me;
   }
 

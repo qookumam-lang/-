@@ -70,7 +70,7 @@
       } catch (e) { /* 空の画像なしで続行 */ }
     });
     const bg = new Promise(res => {
-      new T.TextureLoader().load(base + 'sky.jpg', t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; scene.background = t; res(); }, undefined, () => res());
+      new T.TextureLoader().load(base + (TOUCH ? 'sky_s.jpg' : 'sky.jpg'), t => { t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; scene.background = t; res(); }, undefined, () => res());
     });
     return Promise.all([hdr, bg]).then(() => {
       if (!scene.background) scene.background = new T.Color(0xbfd3e6);
@@ -362,7 +362,17 @@
     const now = performance.now(), all = new Set(); texSweepAt = now + 4000;
     const walk = (o, vis) => { vis = vis && o.visible; const mm = o.material; if (mm) (Array.isArray(mm) ? mm : [mm]).forEach(m => { for (const k in m) { const t = m[k]; if (t && t.isTexture) { all.add(t); if (vis) t.userData.seen = now; } } }); const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i], vis); };
     walk(scene, true);
-    all.forEach(t => { if (now - (t.userData.seen || 0) > 20000 && R.properties.get(t).__webglTexture) { if (t.userData.seen) t.dispose(); else t.userData.seen = now; } });
+    all.forEach(t => { if (!t.userData.lean && now - (t.userData.seen || 0) > 20000 && R.properties.get(t).__webglTexture) { if (t.userData.seen) t.dispose(); else t.userData.seen = now; } });
+    // 街の絵（看板・壁・商品など、描いて作った画像）は、描画用に送ったら描いた元を手放す。名建築の模型と共用の素材は元を残す
+    if (TOWN.g && TOWN.g.parent && !TOWN.pend) {
+      const tw = new Set(), grab = (root, set) => root.traverse(o => { const mm = o.material; if (mm) (Array.isArray(mm) ? mm : [mm]).forEach(m => { for (const k in m) { const t = m[k]; if (t && t.isTexture) set.add(t); } }); });
+      grab(TOWN.g, tw);
+      const bySrc = new Map(); all.forEach(t => { const a = bySrc.get(t.source); if (a) a.push(t); else bySrc.set(t.source, [t]); });
+      bySrc.forEach((ts, src) => { const im = src.data; if (!im || !(im.getContext || im.close) || !im.width || ts[0].userData.lean || ts.some(t => t.userData.src)) return;       // 同じ元を使う画像が全部送られてから手放す（設定違いの写しが後から送られることがあるため）
+        if (!ts.some(t => tw.has(t)) || !ts.every(t => { const pr = R.properties.get(t); return pr.__webglTexture && pr.__version === t.version; })) return;   // 街で使っている画像だけ（街にある限り描画用の側は捨てない）
+        if (src.__up !== ts.length) { src.__up = ts.length; return; }                    // 送られたのを見てから一巡（4秒）待つ
+        ts.forEach(t => { t.userData.lean = 1; }); if (im.getContext) im.width = im.height = 0; else im.close(); });
+    }
   }
   function applyVis() {
     ptScene = true;
@@ -2130,7 +2140,7 @@
     const texOf = (root, set) => { root.traverse(o => (o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []).forEach(m => { for (const k in m) { const t = m[k]; if (t && t.isTexture) set.add(t); } })); return set; };
     const mine = texOf(L.g, new Set()), used = texOf(scene, new Set());
     L.g.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
-    mine.forEach(t => { if (!used.has(t)) t.dispose(); });
+    mine.forEach(t => { if (!used.has(t) && !t.userData.lean) t.dispose(); });
     built.delete(L.id);
     L.g = null; L.cols = null;
   }
@@ -2209,11 +2219,13 @@
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
     let want = null, wd = 1e9;
+    const rank = TOUCH ? TOWN.lots.map(l => [lotDist(l), l]).sort((a, b) => a[0] - b[0]) : null;       // スマホ: 抱える名建築は近い順に4棟まで（5番目より遠いものは手放す）
+    if (rank) rank.forEach((r, i) => { r[1].rk = i; });
     TOWN.lots.forEach(l => {
       const d = lotDist(l), vis = TOUCH ? Math.min(190, Math.max(105, l.rad * 7)) : 250;   // スマホ: 見える距離の少し手前で作り、離れたら早めに手放す（見えない建物を抱えない）
       if (d < nd) { nd = d; near = l; }
-      if (!l.g) { if (d < (TOUCH ? vis + 20 : 210) && d < wd) { wd = d; want = l; } return; }
-      if (d > (TOUCH ? vis + 70 : 360)) { drop(l); return; }
+      if (!l.g) { if (d < (TOUCH ? vis + 20 : 210) && d < wd && !(TOUCH && l.rk > 3)) { wd = d; want = l; } return; }
+      if (d > (TOUCH ? vis + 70 : 360) || (TOUCH && l.rk > 4 && l !== L)) { drop(l); return; }
       l.g.visible = d < vis;   // 霧の向こうの建物は描かない。小さい建物ほど手前で打ち切る
       const on = l === L || d < 6;
       l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; });
