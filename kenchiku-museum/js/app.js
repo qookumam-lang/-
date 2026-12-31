@@ -1699,7 +1699,7 @@
       TOWN.lots.forEach(L => {
         const pd = L.pad; if (!pd || window.__nopre) return;
         const n = L.q.n, sg = n ? -1 : 1, zf = n ? L.rect[3] : L.rect[2], hw = L.w / 2, Dp = L.d, fr = n ? 0 : Math.PI;
-        const X = u => L.cx + u, Z = v => zf + sg * v; let sd = L.cx * 13 + 7; const rr = () => { sd = (sd * 16807 + 11) % 2147483647; return (sd % 10000) / 10000; };
+        const X = u => L.cx + u, Z = v => zf + sg * v; let sd = Math.abs(Math.round(L.cx * 13)) + 7; const rr = () => { sd = (sd * 16807 + 11) % 2147483647; return (sd % 10000) / 10000; };
         const bx = (w, h, d, u, y, v, m, o) => b(tg, w, h, d, X(u), y, Z(v), m, o), cy = (rad, h, u, y, v, m, o) => K.cyl(tg, rad, h, X(u), y, Z(v), m, o);
         const blk = (u0, u1, v0, v1) => TOWN.blocks.push([Math.min(X(u0), X(u1)), Math.max(X(u0), X(u1)), Math.min(Z(v0), Z(v1)), Math.max(Z(v0), Z(v1))]);
         const tree = (u, v, h, o) => K.tree(tg, X(u), 0, Z(v), h, Object.assign({ lite: 1, seed: Math.round(u * 7 + v * 3 + 50) }, o));
@@ -1722,6 +1722,8 @@
         const ground = kind => [-1, 1].forEach(e => strip(pd, Dp, kind, X(e * (hw + pd / 2)), (L.rect[2] + L.rect[3]) / 2, -0.061));
         const gate = (u, v, w, m, shin) => { [-1, 1].forEach(e => { cy(0.2, 4.3, u + e * w / 2, 0, v, m, { seg: 12 }); blk(u + e * w / 2 - 0.25, u + e * w / 2 + 0.25, v - 0.25, v + 0.25); }); bx(w + 1.7, 0.3, 0.3, u, 4.3, v, m); bx(w + (shin ? 0 : 0.9), 0.2, 0.14, u, 3.4, v, m); };
         const hut = (u, v, w, d, h, m, rm) => { bx(w, h, d, u, 0.5, v, m); [-1, 1].forEach(e => [-1, 1].forEach(f => bx(0.14, 0.5, 0.14, u + e * (w / 2 - 0.1), 0, v + f * (d / 2 - 0.1), m))); K.roof(tg, w + 1.2, d + 1.6, h * 0.55, X(u), h + 0.5, Z(v), rm, { roof: 0 }); blk(u - w / 2, u + w / 2, v - d / 2, v + d / 2); };
+        const lump = (u, v, rad, m, sy) => { const me = K.dome(tg, rad, X(u), -rad * 0.28 * sy, Z(v), m, { roof: 0 }); if (me && me.scale) { me.scale.set(0.8 + rr() * 0.7, sy * (0.75 + rr() * 0.5), 0.8 + rr() * 0.6); me.rotation.y = rr() * 6.3; me.rotation.z = (rr() - 0.5) * 0.35; } return me; };
+        const rock = (u, v, rad) => { lump(u, v, rad, 'rock', 0.62); if (rad > 0.85) blk(u - rad * 0.75, u + rad * 0.75, v - rad * 0.75, v + rad * 0.75); }, bush = (u, v, rad) => { lump(u, v, rad, 'masuHedge', 0.85); lump(u + rad * 0.7, v + rad * 0.3, rad * 0.7, 'masuHedge', 0.9); };
         const id = L.id, sides = f => [-1, 1].forEach(e => f(e, e * hw, e * (hw + pd)));
         if (id === 'ise') {                                              // 板垣と神明鳥居、杉の大木、東に古殿地（次の遷宮の敷地）と覆屋
           ground('gravel'); ring(1.9, 0.1, 'hinoki', 'hinoki', 2.8); gate(0, 1.6, 4.6, 'hinoki', 1);
@@ -1802,7 +1804,7 @@
           ground('grass');
           sides((e, a, o) => { const um = (a + o) / 2; strip(1.8, Dp - 3, 'path', X(a + e * 2), (L.rect[2] + L.rect[3]) / 2, -0.057);
             [[0.55, 0.15, 14], [0.7, 0.42, 17], [0.45, 0.68, 13], [0.75, 0.9, 16]].forEach(q2 => { const u = a + (o - a) * q2[0], v = 2 + (Dp - 4) * q2[1]; tree(u, v, q2[2] + rr() * 2, { r: 4.6 }); blk(u - 0.45, u + 0.45, v - 0.45, v + 0.45); });
-            for (let k = 0; k < 7; k++) { const u = a + (o - a) * (0.3 + rr() * 0.65), v = 3 + rr() * (Dp - 6); K.dome(tg, 0.7 + rr() * 0.6, X(u), -0.15, Z(v), 'masuHedge', { roof: 0 }); }
+            for (let k = 0; k < 7; k++) { const u = a + (o - a) * (0.3 + rr() * 0.65), v = 3 + rr() * (Dp - 6); bush(u, v, 0.7 + rr() * 0.6); }
             K.props.fence(tg, X(o - e * 0.5), Z(1.5), X(o - e * 0.5), Z(Dp - 1), { m: 'wood' }); blk(o - e * 0.7, o - e * 0.3, 1.5, Dp - 1); });
         } else if (id === 'savoye') {                                    // 入口の門番小屋（白い箱をピロティで持ち上げた小住宅）、砂利の車路、敷地の塀、並木
           ground('grass');
@@ -1817,16 +1819,20 @@
           ground('earth');
           sides((e, a, o) => {
             for (let k = 0; k < 7; k++) { const u = a + (o - a) * (0.15 + rr() * 0.8), v = 2 + rr() * (Dp - 4); tree(u, v, 14 + rr() * 6, { kind: 'conifer', r: 2.2 }); blk(u - 0.35, u + 0.35, v - 0.35, v + 0.35); }
-            for (let k = 0; k < 5; k++) { const u = a + (o - a) * (0.2 + rr() * 0.7), v = 3 + rr() * (Dp - 6), rad = 0.5 + rr() * 0.7; K.dome(tg, rad, X(u), -rad * 0.35, Z(v), 'rock', { roof: 0 }); if (rad > 0.8) blk(u - rad * 0.8, u + rad * 0.8, v - rad * 0.8, v + rad * 0.8); }
+            for (let k = 0; k < 5; k++) { const u = a + (o - a) * (0.2 + rr() * 0.7), v = 3 + rr() * (Dp - 6), rad = 0.5 + rr() * 0.7; rock(u, v, rad); }
             if (e < 0) { const wu = a - 2.2, wv = 5; for (let j = 0; j < 4; j++) for (let k = 0; k < 7 - j; k++) cy(0.13, 0.9, wu - 0.9 + k * 0.27 + j * 0.13, 0.13 + j * 0.24, wv, 'wood', { seg: 7, rx: Math.PI / 2 }); bx(2.3, 0.06, 1.2, wu, 1.25, wv, 'slate'); [-1, 1].forEach(f => bx(0.08, 1.25, 0.08, wu + f * 1.05, 0, wv, 'woodd')); blk(wu - 1.2, wu + 1.2, wv - 0.6, wv + 0.6); }
             else for (let k = 0; k < 8; k++) cy(0.3 + rr() * 0.12, 0.06, a + 1.6 + Math.sin(k * 1.3) * 0.3, 0, 1.5 + k * 0.85, 'granite', { seg: 7 }); });
-        } else if (id === 'fallingwater') {                              // 渓流（上流と下流）、大きな岩、シャクナゲの茂み、広葉樹とツガの森
+        } else if (id === 'fallingwater') {                              // 滝つぼから蛇行して流れ出す沢（石の川床と岸の岩）、茂み、広葉樹とツガの森
           ground('earth');
-          sides((e, a, o) => { const sv = Dp * (e < 0 ? 0.42 : 0.3); bx(pd, 0.06, 4.2, (a + o) / 2, -0.02, sv, 'water');
-            for (let k = 0; k < 9; k++) { const u = a + (o - a) * (0.08 + rr() * 0.86), v = sv + (rr() < 0.5 ? -1 : 1) * (2.3 + rr() * 1.4), rad = 0.7 + rr() * 1.1; K.dome(tg, rad, X(u), -rad * 0.3, Z(v), 'rock', { roof: 0 }); if (rad > 1) blk(u - rad * 0.8, u + rad * 0.8, v - rad * 0.8, v + rad * 0.8); }
-            for (let k = 0; k < 3; k++) K.dome(tg, 0.5 + rr() * 0.4, X(a + (o - a) * (0.2 + k * 0.3)), -0.25, Z(sv + (rr() - 0.5) * 2), 'rock', { roof: 0 });
-            for (let k = 0; k < 6; k++) { const u = a + (o - a) * (0.15 + rr() * 0.8), v = 2 + rr() * (Dp - 4); if (Math.abs(v - sv) < 4.5) continue; tree(u, v, 12 + rr() * 7, rr() < 0.4 ? { kind: 'conifer', r: 2.4 } : { r: 4 }); blk(u - 0.4, u + 0.4, v - 0.4, v + 0.4); }
-            for (let k = 0; k < 6; k++) { const u = a + (o - a) * (0.1 + rr() * 0.85), v = 2 + rr() * (Dp - 4); if (Math.abs(v - sv) < 3) continue; K.dome(tg, 0.9 + rr() * 0.5, X(u), -0.2, Z(v), 'masuHedge', { roof: 0 }); } });
+          const v0 = (L.pz + 9 * L.cs - zf) / sg, u0 = L.px - L.cx, WM2 = K.m('water').clone(); WM2.transparent = false; WM2.opacity = 1; WM2.depthWrite = true; WM2.color.multiplyScalar(0.62);           // 模型の滝つぼの位置
+          sides((e, a, o) => { const pts = [], N = 9, us = u0 + e * 11.5, ue = o; for (let k = 0; k <= N; k++) { const t = k / N; pts.push([us + (ue - us) * t, v0 + Math.sin(t * 5.2 + (e > 0 ? 0 : 1.4)) * 3.2 * Math.min(1, t * 2.2) - (e > 0 ? 0 : Math.sin(1.4) * 0)]); }
+            const vAt = u => { const t = Math.max(0, Math.min(1, (u - us) / (ue - us))) * N, k = Math.min(N - 1, Math.floor(t)); return pts[k][1] + (pts[k + 1][1] - pts[k][1]) * (t - k); };
+            for (let k = 0; k < N; k++) { const A = pts[k], B = pts[k + 1], dx = X(B[0]) - X(A[0]), dz = Z(B[1]) - Z(A[1]), len = Math.hypot(dx, dz), ry = -Math.atan2(dz, dx), um = (A[0] + B[0]) / 2, vm = (A[1] + B[1]) / 2;
+              b(tg, len + 2.4, 0.11, 6.4, X(um), 0, Z(vm), 'stone', { ry }); b(tg, len + 0.4, 0.13, 3.1, X(um), 0.005, Z(vm), 'water', { ry }).material = WM2; cy(1.55, 0.13, B[0], 0.005, B[1], 'water', { seg: 14 }).material = WM2;
+              for (let j = 0; j < 5; j++) { const t = rr(), f = rr() < 0.5 ? -1 : 1, uu = A[0] + (B[0] - A[0]) * t, vv = A[1] + (B[1] - A[1]) * t + f * (1.7 + rr() * 1.3); rock(uu, vv, 0.45 + rr() * 0.75); }
+              if (rr() < 0.7) rock(um + (rr() - 0.5) * 2, vm + (rr() - 0.5) * 1.6, 0.3 + rr() * 0.3); }
+            for (let k = 0; k < 7; k++) { const u = a + (o - a) * (0.12 + rr() * 0.82), v = 2 + rr() * (Dp - 4); if (Math.abs(v - vAt(u)) < 5.5) continue; tree(u, v, 12 + rr() * 7, rr() < 0.4 ? { kind: 'conifer', r: 2.4 } : { r: 4 }); blk(u - 0.4, u + 0.4, v - 0.4, v + 0.4); }
+            for (let k = 0; k < 7; k++) { const u = a + (o - a) * (0.1 + rr() * 0.85), v = 2 + rr() * (Dp - 4); if (Math.abs(v - vAt(u)) < 3.6) continue; bush(u, v, 0.9 + rr() * 0.5); } });
         } else if (id === 'hagia') {                                     // 庭園: 泉亭（シャドゥルヴァン）、霊廟、糸杉、植込みとベンチ
           ground('grass');
           const su = hw + pd * 0.5, sv = 9; cy(3.6, 0.3, su, 0, sv, 'marble', { seg: 8 }); cy(2, 1.1, su, 0.3, sv, 'marble', { seg: 16 }); for (let k = 0; k < 8; k++) { const a2 = k * Math.PI / 4 + 0.39; cy(0.16, 3, su + Math.cos(a2) * 3.1, 0.3, sv + Math.sin(a2) * 3.1, 'marble', { seg: 10 }); } cy(4.3, 0.3, su, 3.3, sv, 'grey', { seg: 8 }); K.dome(tg, 2.6, X(su), 3.6, Z(sv), 'grey', { roof: 0 }); blk(su - 3.3, su + 3.3, sv - 3.3, sv + 3.3);
