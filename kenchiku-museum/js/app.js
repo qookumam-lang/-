@@ -1984,6 +1984,7 @@
       DIST.forEach((D, i) => { if (D.fill === 'forest') return; [[1, 1], [-1, -1], [1, -1]].slice(0, D.fill === 'city' ? 3 : 2).forEach((e, k) => TOWN.statics.push([e[0] * (AV + 1.4), D.z + e[1] * (ST + 1.3), r() * 6.28, '待ち合わせの人', ''])); });
       // 路肩に停めた車（大通りと各通り）
       const CC = ['white', 'grey', 'black', 'blue', 'red', 'enamel', 'greyd', 'stainless'];
+      TOWN.frontFree = (x, z) => !TOWN.lots.some(L => L.front && Math.abs(L.front[0] - x) < 3.5 && Math.abs(L.front[1] - z) < 4);   // 名建築の到着地点のそばには柱を立てない
       for (let zz = z0 - 8; zz > z1 + 8; zz -= 7.5) [-1, 1].forEach(e => { if (r() < 0.38 && !DIST.some(D => Math.abs(D.z - zz) < ST + 6)) { const x = e * (AV - 3.2); Pp.car(tg, x, zz, e > 0 ? Math.PI : 0, { col: CC[Math.floor(r() * CC.length)] }); TOWN.blocks.push([x - 0.9, x + 0.9, zz - 2.2, zz + 2.2]); } });
       DIST.forEach(D => { if (D.fill === 'forest') return; for (let x = -D.x1 + 8; x < D.x1 - 8; x += 7.5) [-1, 1].forEach(e => { if (Math.abs(x) > AV + 9 && r() < (D.fill === 'tree' ? 0.12 : 0.34)) { const zz = D.z + e * (ST - 3.2), col = CC[Math.floor(r() * CC.length)]; if (TOWN.lots.some(L => L.front && Math.abs(L.front[0] - x) < 6.5 && Math.abs(L.front[1] - zz) < 10)) return;   // 名建築の前（到着地点）には停めない
         Pp.car(tg, x, zz, e > 0 ? -PIh : PIh, { col }); TOWN.blocks.push([x - 2.2, x + 2.2, zz - 0.9, zz + 0.9]); } }); });
@@ -2020,7 +2021,7 @@
           let prev = null;
           for (let x = -x1, i = 0; x <= x1; x += 27, i++) {                                        // 北側の歩道に電柱、電線でつなぐ
             const px = Math.abs(x) < AV + 2 ? (x < 0 ? -AV - 2 : AV + 2) : x;
-            Pp.pole(tg, px, zN, 0, { tr: i % 3 === 1 }); solid(px, zN, 0.3, 0.3);
+            if (TOWN.frontFree(px, zN)) { Pp.pole(tg, px, zN, 0, { tr: i % 3 === 1 }); solid(px, zN, 0.3, 0.3); }
             if (prev != null) Pp.wires(tg, [prev, zN + 0.13], [px, zN + 0.13]);
             prev = px;
           }
@@ -2035,7 +2036,7 @@
             else Pp.planter(tg, x, bz, ry);
           }
         } else if (D.fill === 'city') {
-          for (let x = -x1; x <= x1; x += 24) if (Math.abs(x) > AV + 3) { Pp.lamp(tg, x, zN, 0); Pp.lamp(tg, x + 12, zS, Math.PI); }
+          for (let x = -x1; x <= x1; x += 24) if (Math.abs(x) > AV + 3) { if (TOWN.frontFree(x, zN)) Pp.lamp(tg, x, zN, 0); if (TOWN.frontFree(x + 12, zS)) Pp.lamp(tg, x + 12, zS, Math.PI); }
           let k = 0;
           for (let x = -x1 + 8; x < x1; x += 15 + r() * 8) {
             const south = k % 2 === 1, bz = south ? bS : bN, ry = south ? Math.PI : 0;
@@ -2063,11 +2064,11 @@
             if (clear(e * x + 10, bS)) { Pp.drum(tg, e * x + 10, bS, r() * 3, { two: r() < 0.5 }); solid(e * x + 10, bS, 1.1, 1.1); Pp.drum(tg, e * x + 12.2, bS - 0.2, r() * 3, { lie: 1, r: 0.5 }); }
           });
           TOWN.lots.filter(L => L.D === D).forEach(L => Pp.sign(tg, L.front[0] + 4, L.front[1] + (L.q.n ? -2.6 : 2.6), L.q.n ? 0 : Math.PI));
-          for (let x = -x1; x <= x1; x += 30) if (Math.abs(x) > AV + 3) Pp.lamp(tg, x, zN, 0);
+          for (let x = -x1; x <= x1; x += 30) if (Math.abs(x) > AV + 3 && TOWN.frontFree(x, zN)) Pp.lamp(tg, x, zN, 0);
         } else {                                                                                    // 郊外の森
           for (let x = AV + 5; x < x1; x += 14.4) [-1, 1].forEach(e => [bN - 0.6, bS + 0.6].forEach(bz => { if (clear(e * x + 7, bz)) Pp.fence(tg, e * x, bz, e * x + 12.6, bz); }));
           TOWN.lots.filter(L => L.D === D).forEach(L => Pp.kosatsu(tg, L.front[0] + 3.2, L.front[1] + (L.q.n ? -2.4 : 2.4), L.q.n ? 0 : Math.PI));
-          for (let x = -x1 + 10; x <= x1; x += 46) if (Math.abs(x) > AV + 3) Pp.lamp(tg, x, zN, 0);
+          for (let x = -x1 + 10; x <= x1; x += 46) if (Math.abs(x) > AV + 3 && TOWN.frontFree(x, zN)) Pp.lamp(tg, x, zN, 0);
         }
       });
     }
