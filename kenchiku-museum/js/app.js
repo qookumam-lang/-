@@ -1189,7 +1189,7 @@
       if (c.z > c.z1) c.z = c.z0; else if (c.z < c.z0) c.z = c.z1;
       c.g.position.set(c.x, 0, c.z); c.g.visible = Math.abs(c.z - W.z) < 240;
     });
-    if ((TOWN.nt = (TOWN.nt || 0) + dt) > 0.25) { TOWN.nt = 0; nextTarget(); actHud(); if (TOWN.cells) TOWN.cells.forEach(c => { c.visible = Math.hypot(c.userData.cc[0] - W.x, c.userData.cc[1] - W.z) < (TOUCH ? 265 : 325); }); }
+    if ((TOWN.nt = (TOWN.nt || 0) + dt) > 0.25) { TOWN.nt = 0; nextTarget(); actHud(); if (TOWN.cells) TOWN.cells.forEach(c => { c.visible = Math.hypot(c.userData.cc[0] - W.x, c.userData.cc[1] - W.z) < (c.userData.det ? (TOUCH ? 150 : 215) : TOUCH ? 265 : 325); }); }
   }
   const DIST = [
     { n: '住宅街', ids: ['sumiyoshi', 'tounoie', 'schroder', 'masuzawa', 'skyhouse'], fill: 'house' },
@@ -1253,7 +1253,7 @@
   function mkVrm(scene, a, npc, tint) {
     const g = a.g, grp = new T.Group(), holder = new T.Group(), src = CLIPS[g + '@'].clone(true), mixer = new T.AnimationMixer(src), act = {}, mats = [], faces = [], tc = {};
     holder.add(scene); grp.add(holder);
-    scene.traverse(o => { if (o.isMesh) { o.castShadow = !npc; o.frustumCulled = false; if (tint && !Array.isArray(o.material) && /CLOTH/i.test(o.material.name)) { const k0 = o.material.uuid; if (!tc[k0]) { tc[k0] = o.material.clone(); tc[k0].userData.b = tint; } o.material = tc[k0]; } (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (mats.indexOf(m) < 0) { m.toneMapped = false; mats.push(m); } }); if (o.morphTargetDictionary && o.morphTargetDictionary.EYE_Close !== undefined) faces.push(o); } });
+    scene.traverse(o => { if (o.isMesh) { o.castShadow = !npc; o.frustumCulled = false; if (tint && !Array.isArray(o.material) && /CLOTH/i.test(o.material.name)) { const k0 = o.material.uuid; if (!tc[k0]) { tc[k0] = o.material.clone(); tc[k0].userData.b = tint; } o.material = tc[k0]; } (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (mats.indexOf(m) < 0) { m.toneMapped = false; if (/Body_.*SKIN/i.test(m.name)) { m.polygonOffset = true; m.polygonOffsetFactor = 3; m.polygonOffsetUnits = 3; } mats.push(m); } }); if (o.morphTargetDictionary && o.morphTargetDictionary.EYE_Close !== undefined) faces.push(o); } });
     const wq = (o, top, q) => { const ch = []; for (let p2 = o; p2 && p2 !== top; p2 = p2.parent) ch.push(p2); q.set(0, 0, 0, 1); for (let i = ch.length - 1; i >= 0; i--) q.multiply(ch[i].quaternion); return q; };
     const wpos = o => o.getWorldPosition(new T.Vector3());
     const nodeT = k => scene.getObjectByName(a.hb[k]), nodeS = k => src.getObjectByName(('Bip01 ' + VB[k]).replace(/ /g, '_')) || src.getObjectByName('Bip01 ' + VB[k]);
@@ -1962,7 +1962,8 @@
     keep.forEach(o => tg.remove(o));
     {                                                         // 100m四方ごとにまとめる（視界の外と遠くを描かずに済む）
       const cells = new Map(), bx = new T.Box3(), cv3 = new T.Vector3(), CS = 100;
-      tg.children.slice().forEach(o => { bx.setFromObject(o); if (bx.isEmpty()) return; bx.getCenter(cv3); const k = Math.floor(cv3.x / CS) + ',' + Math.floor(cv3.z / CS); if (!cells.has(k)) { const cg = new T.Group(); cg.userData.cc = [(Math.floor(cv3.x / CS) + 0.5) * CS, (Math.floor(cv3.z / CS) + 0.5) * CS]; cells.set(k, cg); } cells.get(k).attach(o); });
+      tg.children.slice().forEach(o => { bx.setFromObject(o); if (bx.isEmpty()) return; bx.getCenter(cv3); const sz = bx.getSize(new T.Vector3()), det = !o.userData.isTree && sz.y < 3.2 && Math.max(sz.x, sz.z) < 6 && bx.max.y > 0.12;   // 小物（車・ベンチ・柵の柱など）は近くだけ描く
+        const k = Math.floor(cv3.x / CS) + ',' + Math.floor(cv3.z / CS) + (det ? 'd' : ''); if (!cells.has(k)) { const cg = new T.Group(); cg.userData.det = det ? 1 : 0; cg.userData.cc = [(Math.floor(cv3.x / CS) + 0.5) * CS, (Math.floor(cv3.z / CS) + 0.5) * CS]; cells.set(k, cg); } cells.get(k).attach(o); });
       TOWN.cells = [...cells.values()];
       TOWN.cells.forEach(cg => { tg.add(cg); cg.updateMatrixWorld(true); batch(cg, new T.Box3(new T.Vector3(-1e5, -1e5, -1e5), new T.Vector3(1e5, 1e5, 1e5)), false); });
     }
@@ -2068,7 +2069,7 @@
     hero.position.set(W.x, W.y, W.z);
     if (len > 0.05) { const a = Math.atan2(dx, dz); let d = a - hero.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); hero.rotation.y += d * Math.min(1, dt * 12); const p0 = Math.floor(TOWN.ph / Math.PI); TOWN.ph += dt * (2.2 + sp * 1.15); if (!TOWN.air && !car && Math.floor(TOWN.ph / Math.PI) !== p0) sfx('step', 0.9 + Math.random() * 0.3); }
     heroAnim(dt, len > 0.05, run && !TOWN.indoor, sp);
-    const fx0 = -Math.sin(TP.yaw), fz0 = -Math.cos(TP.yaw), seen = (x, z) => { const ax = x - W.x, az = z - W.z, d2 = ax * ax + az * az; return d2 < 64 || (d2 < 75 * 75 && ax * fx0 + az * fz0 > -5); };   // 遠い人・背後の人は描かない
+    const fx0 = -Math.sin(TP.yaw), fz0 = -Math.cos(TP.yaw), seen = (x, z) => { const ax = x - W.x, az = z - W.z, d2 = ax * ax + az * az; return d2 < 64 || (d2 < (TOUCH ? 58 * 58 : 75 * 75) && ax * fx0 + az * fz0 > -5); };   // 遠い人・背後の人は描かない
     TOWN.npcs.forEach(n => { if (n.st) { if (n.P) { const on = seen(n.f.position.x, n.f.position.z); n.f.visible = on; if (on) n.P.mixer.update(dt); } return; } if (n.wait > 0) { n.wait -= dt; return; } n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = seen(n.f.position.x, n.f.position.z); n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
@@ -2078,7 +2079,7 @@
       if (d < nd) { nd = d; near = l; }
       if (!l.g) { if (d < (TOUCH ? 165 : 210) && d < wd) { wd = d; want = l; } return; }
       if (d > (TOUCH ? 300 : 360)) { drop(l); return; }
-      l.g.visible = d < (TOUCH ? 190 : 250);   // 霧の向こうの建物は描かない
+      l.g.visible = d < (TOUCH ? Math.min(190, Math.max(105, l.rad * 7)) : 250);   // 霧の向こうの建物は描かない。小さい建物ほど手前で打ち切る
       const on = l === L || d < 6;
       l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; });
     });
