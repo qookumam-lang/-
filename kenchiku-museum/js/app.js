@@ -1985,7 +1985,8 @@
       // 路肩に停めた車（大通りと各通り）
       const CC = ['white', 'grey', 'black', 'blue', 'red', 'enamel', 'greyd', 'stainless'];
       TOWN.frontFree = (x, z) => !TOWN.lots.some(L => L.front && Math.abs(L.front[0] - x) < 3.5 && Math.abs(L.front[1] - z) < 4);   // 名建築の到着地点のそばには柱を立てない
-      for (let zz = z0 - 8; zz > z1 + 8; zz -= 7.5) [-1, 1].forEach(e => { if (r() < 0.38 && !DIST.some(D => Math.abs(D.z - zz) < ST + 6)) { const x = e * (AV - 3.2); Pp.car(tg, x, zz, e > 0 ? Math.PI : 0, { col: CC[Math.floor(r() * CC.length)] }); TOWN.blocks.push([x - 0.9, x + 0.9, zz - 2.2, zz + 2.2]); } });
+      for (let zz = z0 - 8; zz > z1 + 8; zz -= 7.5) [-1, 1].forEach(e => { if (r() < 0.38 && !DIST.some(D => Math.abs(D.z - zz) < ST + 6)) { const x = e * (AV - 3.2), col = CC[Math.floor(r() * CC.length)]; if (Math.hypot(x - W.x, zz - W.z) < 6 || Math.hypot(x - 3, zz - 16) < 6) return;   // 出発地点・現在地には停めない
+        Pp.car(tg, x, zz, e > 0 ? Math.PI : 0, { col }); TOWN.blocks.push([x - 0.9, x + 0.9, zz - 2.2, zz + 2.2]); } });
       DIST.forEach(D => { if (D.fill === 'forest') return; for (let x = -D.x1 + 8; x < D.x1 - 8; x += 7.5) [-1, 1].forEach(e => { if (Math.abs(x) > AV + 9 && r() < (D.fill === 'tree' ? 0.12 : 0.34)) { const zz = D.z + e * (ST - 3.2), col = CC[Math.floor(r() * CC.length)]; if (TOWN.lots.some(L => L.front && Math.abs(L.front[0] - x) < 6.5 && Math.abs(L.front[1] - zz) < 10)) return;   // 名建築の前（到着地点）には停めない
         Pp.car(tg, x, zz, e > 0 ? -PIh : PIh, { col }); TOWN.blocks.push([x - 2.2, x + 2.2, zz - 0.9, zz + 0.9]); } }); });
     }
@@ -2179,7 +2180,8 @@
     } else {
       STEP = STEP0; cols = null; TOWN.indoor = !!(TOWN.shops && TOWN.shops.some(B => W.x > B[0] && W.x < B[1] && W.z > B[2] && W.z < B[3])) || !!(TOWN.roomsW && TOWN.roomsW.some(R => inPoly(W.x, W.z, R)));
       const up2 = !!TOWN.h2 && W.y > TOWN.h2 * 0.6; gy = homeY(W.x, W.z, W.y);
-      const hit = (x, z) => TOWN.blocks.some(B => x > B[0] - 0.3 && x < B[1] + 0.3 && z > B[2] - 0.3 && z < B[3] + 0.3) || (TOWN.segs && TOWN.segs.some(g2 => !(g2[4] === 1 && up2) && !(g2[4] === 2 && !up2) && segD(x, z, g2[0], g2[1], g2[2], g2[3]) < 0.32));
+      const inB = (B, x, z) => x > B[0] - 0.3 && x < B[1] + 0.3 && z > B[2] - 0.3 && z < B[3] + 0.3;
+      const hit = (x, z) => TOWN.blocks.some(B => inB(B, x, z) && !inB(B, W.x, W.z)) || (TOWN.segs   /* いま中に埋まっている物は当たりから外す（動けなくならないように。出れば元どおり当たる） */ && TOWN.segs.some(g2 => !(g2[4] === 1 && up2) && !(g2[4] === 2 && !up2) && segD(x, z, g2[0], g2[1], g2[2], g2[3]) < 0.32));
       const B = TOWN.bounds;
       if (!hit(W.x + dx, W.z)) W.x = Math.max(B[0], Math.min(B[1], W.x + dx));
       if (!hit(W.x, W.z + dz)) W.z = Math.max(B[2], Math.min(B[3], W.z + dz));
