@@ -1255,7 +1255,7 @@
     grp.updateMatrixWorld(true);
     { const f = nodeT('leftFoot'), t2 = nodeT('leftToes'); if (f && t2 && wpos(t2).z < wpos(f).z) { scene.rotation.y = Math.PI; grp.updateMatrixWorld(true); } }   // 顔の向きを +z にそろえる
     src.updateMatrixWorld(true);
-    const bones = [], BK = {}, AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1), qe = new T.Quaternion();
+    const GS = +(window.__gs || 1); const bones = [], BK = {}, AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1), qe = new T.Quaternion();
     const add = (k, ax, ang) => { if (BK[k]) BK[k].quaternion.multiply(qe.setFromAxisAngle(ax, ang)); };
     const amp = (k, m) => { const q = BK[k] && BK[k].quaternion; if (!q) return; if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const h = Math.acos(Math.min(1, q.w)), sn = Math.sin(h); if (sn < 1e-4) return; const h2 = h * m, k2 = Math.sin(h2) / sn; q.set(q.x * k2, q.y * k2, q.z * k2, Math.cos(h2)); };
     Object.keys(VB).forEach(k => {
@@ -1265,6 +1265,23 @@
       bones.push({ t, s: s2, C: Ws0.invert().multiply(A.invert()).multiply(Wt0) }); BK[k] = t;
     });
     const hipT = nodeT('hips'), hipS = nodeS('hips'), ratio = hipT && hipS ? wpos(hipT).y / wpos(hipS).y : 1, flip = scene.rotation.y ? -1 : 1, q1 = new T.Quaternion(), q2 = new T.Quaternion(), v1 = new T.Vector3();
+    // 走りの腕: 脚と逆の腕を前に、肘を約90度に曲げて前後に振る。骨の向きを体の座標で直接決める
+    const ARM = [['left', 1], ['right', -1]].map(([sd, e]) => { const U = nodeT(sd + 'UpperArm'), F = nodeT(sd + 'LowerArm'), H = nodeT(sd + 'Hand'); if (!U || !F || !H) return null; const pu = wpos(U), pf = wpos(F), ph = wpos(H); return { e, U, F, H, WU0: wq(U, grp, new T.Quaternion()), WF0: wq(F, grp, new T.Quaternion()), WH0: wq(H, grp, new T.Quaternion()), dU0: pf.clone().sub(pu).normalize(), dF0: ph.clone().sub(pf).normalize() }; }).filter(Boolean);
+    const footL = nodeS('leftFoot'), footR = nodeS('rightFoot'), fa = new T.Vector3(), fb = new T.Vector3(), dU = new T.Vector3(), dF = new T.Vector3(), rU = new T.Quaternion(), rF = new T.Quaternion(), qt = new T.Quaternion(), qp = new T.Quaternion();
+    const setW = (b, w, k) => { wq(b.parent, grp, qp).invert(); b.quaternion.slerp(qp.multiply(w), k); };
+    const FING = []; ['left', 'right'].forEach(sd => ['Index', 'Middle', 'Ring', 'Little'].forEach(f => ['Proximal', 'Intermediate', 'Distal'].forEach(j => { const b = nodeT(sd + f + j); if (b) FING.push([b, b.quaternion.clone(), sd === 'left' ? 1 : -1]); })));
+    const grip = w => { if (Math.abs((P.gw || 0) - w) < 0.01) return; P.gw = w; FING.forEach(F2 => F2[0].quaternion.copy(F2[1]).multiply(qe.setFromAxisAngle(AZ, F2[2] * GS * 1.15 * w))); };
+    const runArms = rw => {
+      if (!footL || !footR) return; footL.getWorldPosition(fa); footR.getWorldPosition(fb);
+      const sw = Math.max(-1, Math.min(1, (fa.z - fb.z) / 0.45)); P.sw = (P.sw === undefined ? sw : P.sw + (sw - P.sw) * 0.5);
+      ARM.forEach(A => {
+        const t2 = -A.e * P.sw, a2 = -0.22 + 0.7 * t2, f2 = 1.38 + 0.87 * t2;          // 上腕は前25度〜後ろ43度。手は前であごの高さ、後ろで腰の後ろ（肘は前で締まり後ろで開く）
+        dU.set(A.e * (0.2 + 0.14 * Math.max(0, -t2)), -Math.cos(a2), Math.sin(a2)).normalize(); dF.set(-A.e * 0.3 * Math.max(0, t2), -Math.cos(f2), Math.sin(f2)).normalize();
+        rU.setFromUnitVectors(A.dU0, dU); setW(A.U, qt.copy(rU).multiply(A.WU0), rw);
+        fa.copy(A.dF0).applyQuaternion(rU); rF.setFromUnitVectors(fa, dF).multiply(rU);
+        setW(A.F, qt.copy(rF).multiply(A.WF0), rw); setW(A.H, qt.copy(rF).multiply(A.WH0), rw);
+      });
+    };
     Object.entries(CLIPS[g + '!'] || {}).forEach(([n, c]) => { act[n] = mixer.clipAction(c); });
     const P = { g: grp, root: holder, gender: g, act, cur: '', vrm: 1, bt: 2 + Math.random() * 3 };
     P.play = (n, ts) => {
@@ -1279,7 +1296,9 @@
       const fs = -flip, rw = P.runW || 0, jw = (P.jw = (P.jw || 0) + ((P.air ? 1 : 0) - (P.jw || 0)) * Math.min(1, dt * 11));
       if (rw > 0.02) {                                                   // 走り: 歩幅を広げ、膝を高く、肘を曲げて腕を振る
         amp('leftUpperLeg', 1 + 0.4 * rw); amp('rightUpperLeg', 1 + 0.4 * rw); amp('leftLowerLeg', 1 + 0.6 * rw); amp('rightLowerLeg', 1 + 0.6 * rw);
-        add('leftLowerArm', AY, flip * 1.2 * rw); add('rightLowerArm', AY, -flip * 1.2 * rw);
+        runArms(rw);
+      }
+      grip(Math.max(rw > 0.02 ? rw : 0, 0)); if (rw > 0.02) {
         add('spine', AX, fs * 0.1 * rw);
       }
       if (jw > 0.02) {                                                   // 跳ぶ: 脚をたたみ、腕を開いて上げる。上りと下りで姿勢を変える
