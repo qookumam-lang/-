@@ -13,6 +13,7 @@
   const R = new T.WebGLRenderer({ canvas: cv, antialias: true });
   const TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
   R.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2));
+  R.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (TOUCH) setTimeout(() => location.reload(), 300); });   // 描画の接続が切れたら読み込み直す（スマホは形の控えを持たないため）
   if (TOUCH) R.capabilities.maxTextureSize = Math.min(R.capabilities.maxTextureSize, 2048);   // 大きい画像は縮めて送る（記憶域の節約）
   R.shadowMap.enabled = true;
   R.shadowMap.type = T.PCFSoftShadowMap;
@@ -156,7 +157,7 @@
     const hid = {};
     g.children.forEach(o => {                 // さえぎる物がある側は、その側の文脈をまとめて隠す（壁だけ消えて窓が残らないように）
       if (!o.isMesh || !o.userData.ctx) return;
-      if (!o.userData.box) { o.geometry.computeBoundingBox(); o.userData.box = o.geometry.boundingBox.clone(); o.userData.flat = o.userData.box.max.y < 0.6; }
+      if (!o.userData.box) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); o.userData.box = o.geometry.boundingBox.clone(); o.userData.flat = o.userData.box.max.y < 0.6; }
       if (o.userData.flat || hid[o.userData.cell]) return;
       const B = o.userData.box;
       if (pts.some(p => { stV.copy(p).sub(cam.position); const d = stV.length(); stRay.set(cam.position, stV.normalize()); const h = stRay.intersectBox(B, stBox.min); return h && h.distanceTo(cam.position) < d - 0.5 && !B.containsPoint(p); })) hid[o.userData.cell] = 1;
@@ -344,10 +345,20 @@
     });
     g.userData.col = col;
   }
+  const _bx = new T.Box3(), _hp = new T.Vector3();
+  function boxRay(rc, hits) { _bx.copy(this.geometry.boundingBox).applyMatrix4(this.matrixWorld); if (rc.ray.intersectBox(_bx, _hp)) { const d = rc.ray.origin.distanceTo(_hp); if (d >= rc.near && d <= rc.far) hits.push({ distance: d, point: _hp.clone(), object: this }); } }   // 控えを捨てた形は、箱で当たりを取る（押して選ぶ用）
   function freeCPU(root) {                                  // スマホ: まとめた形は描画用に送ったら手元の控えを捨てる（記憶域の節約）
     if (!TOUCH) return;
-    root.traverse(o => { const ge = o.isMesh && o.geometry; if (!ge || !ge.userData.merged || ge.userData.freed) return; ge.userData.freed = 1; ge.computeBoundingSphere(); ge.computeBoundingBox(); o.raycast = () => {};
+    root.traverse(o => { const ge = o.isMesh && o.geometry; if (!ge || !ge.userData.merged || ge.userData.freed) return; ge.userData.freed = 1; ge.computeBoundingSphere(); ge.computeBoundingBox(); o.raycast = boxRay;
       Object.values(ge.attributes).forEach(a => a.onUpload(function () { this.array = null; })); });
+  }
+  // スマホ: しばらく画面に出ていない物の画像は、描画用の記憶域から下ろす（近づけばまた送られる）
+  let texSweepAt = 0;
+  function texSweep() {
+    const now = performance.now(), all = new Set(); texSweepAt = now + 4000;
+    const walk = (o, vis) => { vis = vis && o.visible; const mm = o.material; if (mm) (Array.isArray(mm) ? mm : [mm]).forEach(m => { for (const k in m) { const t = m[k]; if (t && t.isTexture) { all.add(t); if (vis) t.userData.seen = now; } } }); const c = o.children; for (let i = 0; i < c.length; i++) walk(c[i], vis); };
+    walk(scene, true);
+    all.forEach(t => { if (now - (t.userData.seen || 0) > 20000 && R.properties.get(t).__webglTexture) { if (t.userData.seen) t.dispose(); else t.userData.seen = now; } });
   }
   function applyVis() {
     ptScene = true;
@@ -656,7 +667,7 @@
       sizePost();
     } catch (e) { post = null; }
     try {
-      if (!R.capabilities.isWebGL2 || !T.WebGLPathTracer) throw 0;
+      if (!R.capabilities.isWebGL2 || !T.WebGLPathTracer || TOUCH) throw 0;   // スマホは形の控えを持たないので、光の追跡はしない
       pt = new T.WebGLPathTracer(R);
       pt.bounces = 5;
       pt.filteredGlossyFactor = 0.5;
@@ -2101,7 +2112,11 @@
   function drop(L) {
     if (!L.g) return;
     world.remove(L.g);
+    // 画像も手放す。ほかで使っている画像は残す（描画用の記憶域がたまり続けないように）
+    const texOf = (root, set) => { root.traverse(o => (o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []).forEach(m => { for (const k in m) { const t = m[k]; if (t && t.isTexture) set.add(t); } })); return set; };
+    const mine = texOf(L.g, new Set()), used = texOf(scene, new Set());
     L.g.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    mine.forEach(t => { if (!used.has(t)) t.dispose(); });
     built.delete(L.id);
     L.g = null; L.cols = null;
   }
@@ -2171,6 +2186,7 @@
     heroAnim(dt, len > 0.05, run && !TOWN.indoor, sp);
     const fx0 = -Math.sin(TP.yaw), fz0 = -Math.cos(TP.yaw), seen = (x, z) => { const ax = x - W.x, az = z - W.z, d2 = ax * ax + az * az; return d2 < 64 || (d2 < (TOUCH ? 58 * 58 : 75 * 75) && ax * fx0 + az * fz0 > -5); };   // 遠い人・背後の人は描かない
     TOWN.npcs.forEach(n => { if (n.st) { if (n.P) { const on = seen(n.f.position.x, n.f.position.z); n.f.visible = on; if (on) n.P.mixer.update(dt); } return; } if (n.wait > 0) { n.wait -= dt; return; } n.t += (n.dir * n.sp * dt) / (n.b - n.a); if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; } const p = n.a + (n.b - n.a) * n.t; n.f.position.set(n.ns ? n.c : p, 0, n.ns ? p : n.c); n.f.rotation.y = n.ns ? (n.dir > 0 ? 0 : Math.PI) : n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; if (n.P) { const on = seen(n.f.position.x, n.f.position.z); n.f.visible = on; if (on) n.P.mixer.update(dt); } else { n.ph += dt * n.sp * 2.3; swing(n.f, n.ph, 0.5); } });
+    if (TOUCH && performance.now() > texSweepAt) texSweep();
     // 遠い建物は描かない。灯りは今いる建物だけ
     let near = null, nd = 1e9;
     let want = null, wd = 1e9;
