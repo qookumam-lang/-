@@ -1245,7 +1245,7 @@
     TOWN.cars = [];
     const CC = ['white', 'red', 'blue', 'grey', 'black', 'ochre'], B = TOWN.roads[TOWN.roads.length - 1];
     for (let i = 0; i < 6; i++) {
-      const g = new T.Group(), q = new T.Group(); K.props.car(q, 0, 0, 0, { col: CC[i], type: ['sedan', 'kei', 'van'][i % 3] }); K.bake(q); q.updateMatrixWorld(true);
+      const g = new T.Group(), q = new T.Group(); K.props.car(q, 0, 0, 0, { col: CC[i], type: ['sedan', 'kei', 'van', 'hatch'][i % 4] }); K.bake(q); q.updateMatrixWorld(true);
       batch(q, new T.Box3(new T.Vector3(-9, -9, -9), new T.Vector3(9, 9, 9)), false); g.add(q); g.userData.keep = 1;
       const dir = i % 2 ? 1 : -1; g.rotation.y = dir > 0 ? 0 : Math.PI;
       TOWN.cars.push({ g, dir, x: dir > 0 ? -1.75 : 1.75, z: B[2] + (B[3] - B[2]) * ((i * 0.37) % 1), sp: 7 + (i % 3) * 1.5, z0: B[2] + 4, z1: B[3] - 4 });

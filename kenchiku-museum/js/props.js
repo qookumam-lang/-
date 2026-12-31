@@ -165,30 +165,74 @@
   const PAINT = { white: 0xf1f1ec, grey: 0x8d9196, black: 0x1a1b1e, blue: 0x1f4f9c, red: 0xa81f1a, enamel: 0xe6e2d4, greyd: 0x4a4d52, stainless: 0xbfc3c8, yellow: 0xe6b20e, ochre: 0xa97f2c, navy: 0x1c2a44, green: 0x2e5d48 }, paint = {};
   const pm = k => paint[k] || (paint[k] = new T.MeshStandardMaterial({ color: PAINT[k] || 0xdddddd, metalness: 0.55, roughness: 0.3 }));
   const glassM = new T.MeshStandardMaterial({ color: 0x0b1015, metalness: 0.9, roughness: 0.06 });
-  const ext = (q, pts, w, mat, bev) => {                    // 横から見た輪郭を車幅ぶん押し出す（角は丸める）
-    const sh = new T.Shape(); pts.forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])));
-    const m = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: w - 2 * bev, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 1 }), mat);
-    m.rotation.y = -PI / 2; m.position.x = w / 2 - bev; m.castShadow = true; q.add(m); return m;
-  };
+  const tyreM = new T.MeshStandardMaterial({ color: 0x121214, roughness: 0.92 });
+  const cvTex = (w, h, draw) => { const cn = document.createElement('canvas'); cn.width = w; cn.height = h; draw(cn.getContext('2d'), w, h); const t = new T.CanvasTexture(cn); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
+  let CM = null;
+  const carMats = () => CM || (CM = {
+    rim: new T.MeshStandardMaterial({ metalness: 0.7, roughness: 0.35, map: cvTex(128, 128, (x, w) => {      // アルミホイール: 5本スポーク
+      x.fillStyle = '#0d0d0f'; x.fillRect(0, 0, w, w); x.translate(w / 2, w / 2); x.fillStyle = '#c4c7cc'; x.beginPath(); x.arc(0, 0, 60, 0, 7); x.fill(); x.fillStyle = '#9da1a8'; x.beginPath(); x.arc(0, 0, 54, 0, 7); x.fill(); x.fillStyle = '#c9ccd1';
+      x.beginPath(); x.arc(0, 0, 50, 0, 7); x.fill(); x.fillStyle = '#17171a'; for (let k = 0; k < 5; k++) { const a = (k * 2 * PI) / 5; x.beginPath(); x.arc(0, 0, 48, a + 0.22, a + 2 * PI / 5 - 0.22); x.arc(0, 0, 17, a + 2 * PI / 5 - 0.5, a + 0.5, true); x.fill(); }
+      x.fillStyle = '#8e9299'; x.beginPath(); x.arc(0, 0, 11, 0, 7); x.fill(); x.fillStyle = '#3a3c40'; for (let k = 0; k < 5; k++) { const a = (k * 2 * PI) / 5 + 0.63; x.beginPath(); x.arc(Math.cos(a) * 7, Math.sin(a) * 7, 1.6, 0, 7); x.fill(); } }) }),
+    head: new T.MeshStandardMaterial({ metalness: 0.5, roughness: 0.12, map: cvTex(128, 48, (x, w, h) => {    // 前照灯: 黒い箱の中に丸い灯体2つと細い昼間灯
+      const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#dfe5ea'); gr.addColorStop(1, '#8e969e'); x.fillStyle = gr; x.fillRect(0, 0, w, h); x.fillStyle = '#aeb6be'; x.fillRect(3, 3, w - 6, h - 6); x.fillStyle = '#5d656e'; x.fillRect(3, h - 16, w - 6, 13);
+      [[38, 22, 14], [80, 22, 11]].forEach(q2 => { const g2 = x.createRadialGradient(q2[0], q2[1], 1, q2[0], q2[1], q2[2]); g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.5, '#d9e4ee'); g2.addColorStop(1, '#59626c'); x.fillStyle = g2; x.beginPath(); x.arc(q2[0], q2[1], q2[2], 0, 7); x.fill(); });
+      x.fillStyle = '#f4f7fa'; x.fillRect(10, h - 11, w - 20, 4); x.fillStyle = '#e89a2c'; x.fillRect(w - 26, 8, 16, 9); }) }),
+    tail: new T.MeshStandardMaterial({ metalness: 0.3, roughness: 0.18, map: cvTex(128, 48, (x, w, h) => {    // 尾灯: 赤い面に明るい帯、後退灯と方向指示器
+      x.fillStyle = '#7d0d10'; x.fillRect(0, 0, w, h); x.fillStyle = '#c8161b'; x.fillRect(3, 3, w - 6, h - 6); x.fillStyle = '#ff5a4e'; x.fillRect(8, 9, w - 50, 9); x.fillRect(8, 28, w - 50, 9); x.fillStyle = '#f1f1ee'; x.fillRect(w - 38, 8, 14, 30); x.fillStyle = '#e8922a'; x.fillRect(w - 21, 8, 14, 30); }) }),
+    grille: new T.MeshStandardMaterial({ metalness: 0.6, roughness: 0.4, map: cvTex(128, 32, (x, w, h) => { x.fillStyle = '#0c0d0f'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3c4046'; x.lineWidth = 2; for (let y = 5; y < h; y += 7) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); } x.strokeStyle = '#8b9097'; x.lineWidth = 3; x.strokeRect(1.5, 1.5, w - 3, h - 3); }) }),
+    plate: ['12-34', '56-78', '・3-92', '80-15'].map((n, k) => new T.MeshStandardMaterial({ roughness: 0.6, map: cvTex(128, 64, (x, w, h) => {     // ナンバー（番号は架空）
+      x.fillStyle = k === 3 ? '#f2cf2e' : '#f4f4ee'; x.fillRect(0, 0, w, h); x.strokeStyle = '#8a8d86'; x.lineWidth = 2; x.strokeRect(1, 1, w - 2, h - 2); x.fillStyle = k === 3 ? '#16181a' : '#1d5c3a'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = 'bold 13px sans-serif'; x.fillText(['中央 300', '東 530', '北 501', '南 580'][k], w / 2, 13); x.font = 'bold 36px sans-serif'; x.fillText(n, w / 2 + 6, 42); x.font = 'bold 13px sans-serif'; x.fillText(['さ', 'て', 'む', 'え'][k], 16, 42); }) }))
+  });
+  /* 車体の断面を前から後ろへ並べる。[z, 半幅, 底, 肩（窓の下端）, 屋根（客室のない所は面の高さ）, 屋根の半幅]。c0→c0+1 が前の窓、c0+1→c1 が客室、c1→c1+1 が後ろの窓 */
   const CARS = {
-    sedan: { L: 4.5, w: 1.72, lamp: 0.7, body: [[-2.18, 0.3], [-2.22, 0.55], [-2.18, 0.82], [-1.9, 0.94], [-1.2, 0.97], [0.9, 0.97], [1.85, 0.86], [2.16, 0.72], [2.22, 0.48], [2.18, 0.3]], cab: [[-1.75, 0.94], [-1.15, 1.4], [0.15, 1.43], [0.95, 0.94]], gl: [[-1.52, 0.99], [-1.1, 1.34], [0.1, 1.37], [0.74, 0.99]] },
-    kei: { L: 3.4, w: 1.48, lamp: 0.74, body: [[-1.66, 0.3], [-1.7, 0.6], [-1.67, 0.95], [0.95, 0.96], [1.5, 0.88], [1.68, 0.66], [1.66, 0.3]], cab: [[-1.66, 0.93], [-1.6, 1.68], [0.45, 1.7], [1.0, 0.93]], gl: [[-1.48, 1.02], [-1.45, 1.6], [0.4, 1.62], [0.8, 1.02]] },
-    van: { L: 4.7, w: 1.8, lamp: 0.8, body: [[-2.31, 0.32], [-2.35, 0.7], [-2.33, 1.0], [1.3, 1.0], [2.08, 0.92], [2.33, 0.68], [2.31, 0.32]], cab: [[-2.32, 0.98], [-2.24, 1.85], [0.7, 1.88], [1.45, 0.98]], gl: [[-2.08, 1.08], [-2.04, 1.76], [0.62, 1.79], [1.2, 1.08]] },
+    sedan: { L: 4.5, w: 1.72, c0: 3, c1: 5, st: [[2.25, 0.66, 0.34, 0.60, 0.62, 0.56], [2.17, 0.80, 0.24, 0.70, 0.73, 0.70], [1.70, 0.86, 0.20, 0.80, 0.85, 0.76], [0.95, 0.86, 0.20, 0.90, 0.94, 0.74], [0.20, 0.86, 0.20, 0.93, 1.42, 0.60], [-0.95, 0.86, 0.20, 0.95, 1.41, 0.60], [-1.62, 0.86, 0.20, 0.97, 1.02, 0.74], [-2.12, 0.82, 0.24, 0.92, 0.95, 0.70], [-2.25, 0.68, 0.36, 0.78, 0.80, 0.58]] },
+    kei: { L: 3.4, w: 1.47, c0: 3, c1: 5, st: [[1.70, 0.60, 0.34, 0.66, 0.68, 0.52], [1.63, 0.71, 0.24, 0.78, 0.81, 0.62], [1.28, 0.735, 0.20, 0.90, 0.94, 0.64], [1.02, 0.735, 0.20, 0.95, 0.99, 0.64], [0.48, 0.735, 0.20, 0.98, 1.68, 0.60], [-1.50, 0.735, 0.20, 0.98, 1.68, 0.60], [-1.66, 0.735, 0.22, 0.98, 1.02, 0.64], [-1.70, 0.70, 0.32, 0.90, 0.93, 0.60]] },
+    van: { L: 4.7, w: 1.8, c0: 3, c1: 5, st: [[2.35, 0.72, 0.36, 0.72, 0.74, 0.60], [2.26, 0.86, 0.26, 0.84, 0.87, 0.74], [1.78, 0.90, 0.20, 0.96, 1.00, 0.78], [1.42, 0.90, 0.20, 1.02, 1.06, 0.78], [0.58, 0.90, 0.20, 1.06, 1.86, 0.72], [-2.10, 0.90, 0.20, 1.06, 1.85, 0.72], [-2.30, 0.90, 0.22, 1.06, 1.10, 0.76], [-2.35, 0.84, 0.32, 0.96, 0.99, 0.70]] },
+    hatch: { L: 4.0, w: 1.7, c0: 3, c1: 5, st: [[2.00, 0.64, 0.34, 0.62, 0.64, 0.54], [1.92, 0.78, 0.24, 0.72, 0.75, 0.68], [1.50, 0.85, 0.20, 0.84, 0.88, 0.74], [0.98, 0.85, 0.20, 0.92, 0.96, 0.72], [0.28, 0.85, 0.20, 0.95, 1.50, 0.60], [-1.45, 0.85, 0.20, 0.97, 1.48, 0.60], [-1.92, 0.85, 0.22, 0.97, 1.02, 0.68], [-2.00, 0.76, 0.34, 0.86, 0.89, 0.60]] }
   };
-  // 乗用車: セダン・軽ワゴン・ミニバンの3種。輪郭を押し出した車体、硝子、ピラー、車輪、灯火、ミラー、ナンバー
+  const ring = s2 => { const [z, w, y0, yb, yr, wr] = s2, d = yr - yb, R = [[0, y0], [w * 0.82, y0], [w, y0 + 0.13], [w, (y0 + yb) / 2 + 0.04], [w * 0.975, yb - 0.05], [w * 0.93, yb], [wr + (w * 0.93 - wr) * 0.18, yb + d * 0.84], [wr * 0.9, yr - Math.min(0.04, d * 0.3)], [wr * 0.5, yr], [0, yr + Math.min(0.012, d)]];
+    const out = R.map(p => [p[0], p[1], z]); for (let k = 8; k >= 1; k--) out.push([-R[k][0], R[k][1], z]); return out; };
+  const bodyGeo = {};
+  const carBody = ty => {                                    // 断面をつないだ車体（塗装面と硝子面を別の形に分ける）
+    if (bodyGeo[ty]) return bodyGeo[ty];
+    const C = CARS[ty], rs = C.st.map(ring), N = 18, pos = [], pa = [], gl = [];
+    rs.forEach(r => r.forEach(p => pos.push(p[0], p[1], p[2])));
+    for (let i = 0; i < rs.length - 1; i++) for (let k = 0; k < N; k++) { const k2 = (k + 1) % N, a = i * N + k, b2 = i * N + k2, c2 = (i + 1) * N + k2, d = (i + 1) * N + k;
+      const side = k === 5 || k === 12, up = k >= 6 && k <= 11, glass = (i > C.c0 && i < C.c1 && side) || ((i === C.c0 || i === C.c1) && up);
+      (glass ? gl : pa).push(a, b2, c2, a, c2, d); }
+    [0, rs.length - 1].forEach((i, e) => { const ctr = pos.length / 3; let cy = 0; rs[i].forEach(p => (cy += p[1] / N)); pos.push(0, cy, rs[i][0][2] + (e ? -0.03 : 0.03)); for (let k = 0; k < N; k++) { const a = i * N + k, b2 = i * N + ((k + 1) % N); if (e) pa.push(a, b2, ctr); else pa.push(b2, a, ctr); } });
+    let vol = 0; const v = k => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]; for (let k = 0; k < pa.length; k += 3) { const A = v(pa[k]), B = v(pa[k + 1]), Cc = v(pa[k + 2]); vol += A[0] * (B[1] * Cc[2] - B[2] * Cc[1]) - A[1] * (B[0] * Cc[2] - B[2] * Cc[0]) + A[2] * (B[0] * Cc[1] - B[1] * Cc[0]); }
+    const mk = idx => { if (vol < 0) for (let k = 0; k < idx.length; k += 3) { const t = idx[k]; idx[k] = idx[k + 1]; idx[k + 1] = t; } const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals(); const g2 = ge.toNonIndexed(); g2.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array((g2.attributes.position.count) * 2), 2)); return g2; };
+    return (bodyGeo[ty] = { pa: mk(pa), gl: mk(gl) });
+  };
+  let rimG = null;
+  // 乗用車: セダン・軽ワゴン・ミニバン・小型の4種。断面をつないだ丸みのある車体、硝子、車輪（ホイール）、灯火、ミラー、扉の見切り、ナンバー
   P.car = (g, x, z, ry, o) => {
-    const q = at(g, x, z, ry), col = (o && o.col) || 'white', ty = (o && o.type) || ['sedan', 'kei', 'sedan', 'van', 'kei'][Math.abs(Math.round(x * 7 + z * 13)) % 5], C = CARS[ty], w = C.w, hl = C.L / 2, M = pm(col);
-    ext(q, C.body, w, M, 0.07); ext(q, C.cab, w - 0.14, M, 0.06); ext(q, C.gl, w - 0.1, glassM, 0.01);
-    const n = C.cab.length, fa = C.cab[n - 1], fb = C.cab[n - 2], ra = C.cab[0], rb = C.cab[1];
-    const ws = (a, d2, sg) => { const len = Math.hypot(a[0] - d2[0], a[1] - d2[1]) - 0.14, an = Math.atan2(Math.abs(a[1] - d2[1]), Math.abs(a[0] - d2[0])); b(q, w - 0.34, 0.03, len, 0, (a[1] + d2[1]) / 2 + 0.02, (a[0] + d2[0]) / 2 + sg * 0.035, 'blackst', { rx: sg * an }).material = glassM; };
-    ws(fa, fb, 1); ws(ra, rb, -1);
-    const mid = (C.gl[0][0] + C.gl[3][0]) / 2 + 0.1; [-1, 1].forEach(e => { b(q, 0.03, C.gl[1][1] - C.gl[0][1], 0.09, e * (w / 2 - 0.04), C.gl[0][1], mid, 'black'); b(q, 0.02, 0.03, 0.16, e * (w / 2 + 0.005), 0.86, mid - 0.25, 'stainless'); b(q, 0.02, 0.03, 0.16, e * (w / 2 + 0.005), 0.86, mid + 0.75, 'stainless'); b(q, 0.012, 0.6, 0.012, e * (w / 2 + 0.002), 0.34, mid, 'black'); });
-    b(q, w - 0.12, 0.14, C.L - 0.5, 0, 0.2, 0, 'black');
-    [hl * 0.62, -hl * 0.62].forEach(wz => [-1, 1].forEach(e => { c(q, 0.39, 0.03, e * (w / 2 - 0.012), 0.33, wz, 'black', { seg: 16, rz: PI / 2, c: 1 }); c(q, 0.32, 0.21, e * (w / 2 - 0.1), 0.32, wz, 'black', { seg: 16, rz: PI / 2, c: 1 }); c(q, 0.2, 0.22, e * (w / 2 - 0.1), 0.32, wz, 'stainless', { seg: 10, rz: PI / 2, c: 1 }); c(q, 0.07, 0.23, e * (w / 2 - 0.1), 0.32, wz, 'greyd', { seg: 6, rz: PI / 2, c: 1 }); }));
-    [-1, 1].forEach(e => { b(q, 0.36, 0.13, 0.06, e * (w / 2 - 0.3), C.lamp - 0.06, hl - 0.03, 'shojip'); b(q, 0.3, 0.14, 0.06, e * (w / 2 - 0.27), C.lamp, -hl + 0.02, 'red'); b(q, 0.1, 0.06, 0.05, e * (w / 2 - 0.3), 0.4, hl, 'ochre'); b(q, 0.16, 0.1, 0.12, e * (w / 2 + 0.07), fa[1] + 0.06, fa[0] - 0.12, 'black'); });
-    b(q, w * 0.48, 0.12, 0.05, 0, C.lamp - 0.07, hl - 0.01, 'blackst'); b(q, w * 0.6, 0.14, 0.05, 0, 0.36, hl, 'blackst');
-    b(q, 0.33, 0.165, 0.02, 0, 0.44, hl + 0.03, 'white'); b(q, 0.33, 0.165, 0.02, 0, C.lamp - 0.2, -hl - 0.03, 'white');
-    b(q, w - 0.3, 0.1, 0.06, 0, 0.3, -hl + 0.01, 'greyd');
+    const q = at(g, x, z, ry), col = (o && o.col) || 'white', ty = (o && o.type) || ['sedan', 'kei', 'hatch', 'van', 'kei', 'sedan', 'hatch'][Math.abs(Math.round(x * 7 + z * 13)) % 7], C = CARS[ty], S = C.st, hl = C.L / 2, M = pm(col), G = carBody(ty), X = carMats();
+    const add = (ge, m, sh) => { const me = new T.Mesh(ge, m); me.castShadow = !!sh; me.receiveShadow = true; q.add(me); return me; };
+    add(G.pa, M, 1); add(G.gl, glassM, 0);
+    const F = S[0], F1 = S[1], Rr = S[S.length - 1], R1 = S[S.length - 2], cw = S[C.c0], rf = S[C.c0 + 1], rb = S[C.c1], w = cw[1], pn = Math.abs(Math.round(x * 3 + z * 5)) % 3;
+    // 車輪: 黒いタイヤとホイール、車体側の輪の囲い
+    rimG = rimG || new T.CircleGeometry(0.225, 20);
+    [hl * 0.62, -hl * 0.62].forEach(wz => [-1, 1].forEach(e => { c(q, 0.385, 0.06, e * (w - 0.025), 0.33, wz, 'black', { seg: 18, rz: PI / 2, c: 1 }).castShadow = false; const ty2 = c(q, 0.315, 0.21, e * (w - 0.1), 0.315, wz, 'black', { seg: 18, rz: PI / 2, c: 1 }); ty2.material = tyreM; const rm = add(rimG, X.rim, 0); rm.position.set(e * (w + 0.008), 0.315, wz); rm.rotation.y = e * PI / 2; }));
+    b(q, w * 2 - 0.3, 0.1, C.L - 0.7, 0, 0.16, 0, 'black').castShadow = false;
+    // 前: 前照灯、格子、下の開口、ナンバー
+    [-1, 1].forEach(e => { const hd = b(q, 0.44, 0.15, 0.1, e * (F[1] - 0.19), F[3] - 0.2, F[0] + 0.0, 'white', { ry: e * 0.3 }); hd.material = X.head; if (e < 0) hd.scale.x *= -1; });
+    b(q, F[1] * 0.86, 0.12, 0.05, 0, F[3] - 0.185, F[0] + 0.04, 'black').material = X.grille; b(q, F[1] * 1.5, 0.1, 0.05, 0, F[2] + 0.0, F[0] + 0.03, 'black').material = X.grille;
+    b(q, 0.33, 0.165, 0.015, 0, F[2] + 0.11, F[0] + 0.062, 'white').material = X.plate[ty === 'kei' ? 3 : pn];
+    // 後ろ: 尾灯、ナンバー、下の黒い帯
+    [-1, 1].forEach(e => { const tl = b(q, 0.44, 0.16, 0.1, e * (Rr[1] - 0.19), Rr[3] - 0.17, Rr[0] - 0.0, 'red', { ry: -e * 0.3 }); tl.material = X.tail; tl.scale.z *= -1; if (e > 0) tl.scale.x *= -1; });
+    const pr = b(q, 0.33, 0.165, 0.015, 0, Rr[3] - 0.32, Rr[0] - 0.06, 'white', { ry: PI }); pr.material = X.plate[ty === 'kei' ? 3 : pn];
+    b(q, Rr[1] * 1.6, 0.1, 0.05, 0, Rr[2] + 0.0, Rr[0] - 0.03, 'black').castShadow = false;
+    // 横: ミラー、扉の見切り、取っ手、中柱
+    const zB = (rf[0] + rb[0]) / 2 + 0.05, tilt = Math.atan2(w * 0.93 - rf[5], rf[4] - rf[3]), pl = Math.hypot(w * 0.93 - rf[5], rf[4] - rf[3]) * 0.86;
+    [-1, 1].forEach(e => {
+      b(q, 0.17, 0.11, 0.1, e * (w + 0.06), cw[3] + 0.03, cw[0] - 0.12, 'black').material = M; b(q, 0.04, 0.03, 0.05, e * (w - 0.02), cw[3] + 0.04, cw[0] - 0.12, 'black');
+      [cw[0] - 0.06, zB, rb[0] + 0.12].forEach(zs => b(q, 0.012, cw[3] - cw[2] - 0.2, 0.014, e * (w + 0.001), cw[2] + 0.13, zs, 'black').castShadow = false);
+      [zB + 0.14, rb[0] + 0.26].forEach(zs => b(q, 0.02, 0.028, 0.15, e * (w - 0.012), cw[3] - 0.1, zs, 'stainless').castShadow = false);
+      b(q, 0.03, pl, 0.1, e * ((w * 0.93 + rf[5]) / 2 + 0.012), rf[3] + 0.01, zB, 'black', { rz: e * tilt }).castShadow = false;
+    });
     return q;
   };
   // 室外機・貯水槽・袖看板・置き看板（建物まわりの小物）
