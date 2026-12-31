@@ -186,7 +186,7 @@
   let anchors = [], curBB = null;
   /* ── 敷地の地面: 建物ごとに合う地面（舗装・芝・玉砂利・林床…）を、縁をぼかした円で敷く。
         となりの敷地やテーマ全体の地面とは境目なしにつながる ── */
-  const PRE = { smt: 11, kanazawa21: 12, nmwa: 12, yoyogi: 12, cathedral: 11, ise: 14, izumo: 12, horyuji: 16, nandaimon: 12, taian: 9, parthenon: 14, pantheon: 16, hagia: 16, nakagin: 11 };   // 名建築の両脇に取る、周辺環境の帯の幅(m)
+  const PRE = { farnsworth: 14, savoye: 14, karuizawa: 12, fallingwater: 12, smt: 11, kanazawa21: 12, nmwa: 12, yoyogi: 12, cathedral: 11, ise: 14, izumo: 12, horyuji: 16, nandaimon: 12, taian: 9, parthenon: 14, pantheon: 16, hagia: 16, nakagin: 11 };   // 名建築の両脇に取る、周辺環境の帯の幅(m)
   const SET = { sumiyoshi: 'asphalt', tounoie: 'asphalt', skyhouse: 'grass', masuzawa: 'grass', karuizawa: 'grass',
     savoye: 'grass', fallingwater: 'grass', farnsworth: 'grass', schroder: 'paving',
     ise: 'gravel', izumo: 'gravel', horyuji: 'gravel', nandaimon: 'gravel', taian: 'grass',
@@ -1798,6 +1798,35 @@
           K.props.bench(tg, X(gu), Z(gv - 6.5), fr + Math.PI); [[gu - 3.5, gv + 6.5], [gu + 3, gv + 7.5], [gu, 4]].forEach(q2 => { tree(q2[0], q2[1], 8 + rr() * 2, { r: 3 }); blk(q2[0] - 0.3, q2[0] + 0.3, q2[1] - 0.3, q2[1] + 0.3); });
           const pu = hw + pd * 0.5; for (let k = 0; k < 4; k++) { const v = 6 + k * 5.6; if (v > Dp - 5) break; if (k !== 2) { K.props.car(tg, X(pu), Z(v), fr + Math.PI / 2, { seed: k + 3 }); blk(pu - 2.3, pu + 2.3, v - 1, v + 1); } bx(pd - 3, 0.02, 0.12, pu, 0.005, v + 2.8, 'white'); }
           K.props.hedge(tg, X(hw + pd - 0.6), Z(2), X(hw + pd - 0.6), Z(Dp - 2), 1.2); blk(hw + pd - 0.9, hw + pd - 0.3, 2, Dp - 2);
+        } else if (id === 'farnsworth') {                                // 川沿いの氾濫原: 草地、カエデの大木、砂利道、丸太の柵、川岸の茂み
+          ground('grass');
+          sides((e, a, o) => { const um = (a + o) / 2; strip(1.8, Dp - 3, 'path', X(a + e * 2), (L.rect[2] + L.rect[3]) / 2, -0.057);
+            [[0.55, 0.15, 14], [0.7, 0.42, 17], [0.45, 0.68, 13], [0.75, 0.9, 16]].forEach(q2 => { const u = a + (o - a) * q2[0], v = 2 + (Dp - 4) * q2[1]; tree(u, v, q2[2] + rr() * 2, { r: 4.6 }); blk(u - 0.45, u + 0.45, v - 0.45, v + 0.45); });
+            for (let k = 0; k < 7; k++) { const u = a + (o - a) * (0.3 + rr() * 0.65), v = 3 + rr() * (Dp - 6); K.dome(tg, 0.7 + rr() * 0.6, X(u), -0.15, Z(v), 'masuHedge', { roof: 0 }); }
+            K.props.fence(tg, X(o - e * 0.5), Z(1.5), X(o - e * 0.5), Z(Dp - 1), { m: 'wood' }); blk(o - e * 0.7, o - e * 0.3, 1.5, Dp - 1); });
+        } else if (id === 'savoye') {                                    // 入口の門番小屋（白い箱をピロティで持ち上げた小住宅）、砂利の車路、敷地の塀、並木
+          ground('grass');
+          const lu = -(hw + pd * 0.5), lv = 7;                              // 門番小屋
+          bx(7.2, 2.5, 4.2, lu, 2.4, lv, 'white'); bx(7.3, 0.12, 4.3, lu, 4.9, lv, 'white'); bx(5.6, 0.95, 0.06, lu, 3.3, lv - 2.11, 'blackst').material = FX.winA; bx(5.6, 0.95, 0.06, lu, 3.3, lv + 2.11, 'blackst').material = FX.winB;
+          [[-3, -1.6], [0, -1.6], [3, -1.6], [-3, 1.6], [3, 1.6]].forEach(q2 => { cy(0.11, 2.4, lu + q2[0], 0, lv + q2[1], 'white', { seg: 10 }); blk(lu + q2[0] - 0.15, lu + q2[0] + 0.15, lv + q2[1] - 0.15, lv + q2[1] + 0.15); });
+          bx(2.2, 2.4, 2.6, lu + 0.6, 0, lv + 0.6, 'white'); bx(0.85, 2, 0.05, lu + 0.6, 0, lv - 0.72, 'green'); blk(lu - 0.5, lu + 1.7, lv - 0.7, lv + 1.9);
+          for (let k = 0; k < 8; k++) bx(0.9, 0.05, 0.28, lu - 2.6, 0.28 + k * 0.28, lv + 1.2 - k * 0.3, 'white'); blk(lu - 3.1, lu - 2.1, lv - 1.2, lv + 1.4);
+          strip(3, Dp - 2, 'gravel', X(hw + pd * 0.35), (L.rect[2] + L.rect[3]) / 2, -0.057);
+          sides((e, a, o) => { wallV(o - e * 0.4, 1.5, Dp - 0.6, 2.1, 0.3, 'plaster', 'white'); [0.3, 0.55, 0.8].forEach(t => { const u = o - e * 2.6, v = Dp * t + (e < 0 ? 4 : 0); tree(u, v, 11 + rr() * 3, { r: 3.6 }); blk(u - 0.4, u + 0.4, v - 0.4, v + 0.4); }); });
+        } else if (id === 'karuizawa') {                                 // カラマツの林、薪の山、石の小道、苔むした岩
+          ground('earth');
+          sides((e, a, o) => {
+            for (let k = 0; k < 7; k++) { const u = a + (o - a) * (0.15 + rr() * 0.8), v = 2 + rr() * (Dp - 4); tree(u, v, 14 + rr() * 6, { kind: 'conifer', r: 2.2 }); blk(u - 0.35, u + 0.35, v - 0.35, v + 0.35); }
+            for (let k = 0; k < 5; k++) { const u = a + (o - a) * (0.2 + rr() * 0.7), v = 3 + rr() * (Dp - 6), rad = 0.5 + rr() * 0.7; K.dome(tg, rad, X(u), -rad * 0.35, Z(v), 'rock', { roof: 0 }); if (rad > 0.8) blk(u - rad * 0.8, u + rad * 0.8, v - rad * 0.8, v + rad * 0.8); }
+            if (e < 0) { const wu = a - 2.2, wv = 5; for (let j = 0; j < 4; j++) for (let k = 0; k < 7 - j; k++) cy(0.13, 0.9, wu - 0.9 + k * 0.27 + j * 0.13, 0.13 + j * 0.24, wv, 'wood', { seg: 7, rx: Math.PI / 2 }); bx(2.3, 0.06, 1.2, wu, 1.25, wv, 'slate'); [-1, 1].forEach(f => bx(0.08, 1.25, 0.08, wu + f * 1.05, 0, wv, 'woodd')); blk(wu - 1.2, wu + 1.2, wv - 0.6, wv + 0.6); }
+            else for (let k = 0; k < 8; k++) cy(0.3 + rr() * 0.12, 0.06, a + 1.6 + Math.sin(k * 1.3) * 0.3, 0, 1.5 + k * 0.85, 'granite', { seg: 7 }); });
+        } else if (id === 'fallingwater') {                              // 渓流（上流と下流）、大きな岩、シャクナゲの茂み、広葉樹とツガの森
+          ground('earth');
+          sides((e, a, o) => { const sv = Dp * (e < 0 ? 0.42 : 0.3); bx(pd, 0.06, 4.2, (a + o) / 2, -0.02, sv, 'water');
+            for (let k = 0; k < 9; k++) { const u = a + (o - a) * (0.08 + rr() * 0.86), v = sv + (rr() < 0.5 ? -1 : 1) * (2.3 + rr() * 1.4), rad = 0.7 + rr() * 1.1; K.dome(tg, rad, X(u), -rad * 0.3, Z(v), 'rock', { roof: 0 }); if (rad > 1) blk(u - rad * 0.8, u + rad * 0.8, v - rad * 0.8, v + rad * 0.8); }
+            for (let k = 0; k < 3; k++) K.dome(tg, 0.5 + rr() * 0.4, X(a + (o - a) * (0.2 + k * 0.3)), -0.25, Z(sv + (rr() - 0.5) * 2), 'rock', { roof: 0 });
+            for (let k = 0; k < 6; k++) { const u = a + (o - a) * (0.15 + rr() * 0.8), v = 2 + rr() * (Dp - 4); if (Math.abs(v - sv) < 4.5) continue; tree(u, v, 12 + rr() * 7, rr() < 0.4 ? { kind: 'conifer', r: 2.4 } : { r: 4 }); blk(u - 0.4, u + 0.4, v - 0.4, v + 0.4); }
+            for (let k = 0; k < 6; k++) { const u = a + (o - a) * (0.1 + rr() * 0.85), v = 2 + rr() * (Dp - 4); if (Math.abs(v - sv) < 3) continue; K.dome(tg, 0.9 + rr() * 0.5, X(u), -0.2, Z(v), 'masuHedge', { roof: 0 }); } });
         } else if (id === 'hagia') {                                     // 庭園: 泉亭（シャドゥルヴァン）、霊廟、糸杉、植込みとベンチ
           ground('grass');
           const su = hw + pd * 0.5, sv = 9; cy(3.6, 0.3, su, 0, sv, 'marble', { seg: 8 }); cy(2, 1.1, su, 0.3, sv, 'marble', { seg: 16 }); for (let k = 0; k < 8; k++) { const a2 = k * Math.PI / 4 + 0.39; cy(0.16, 3, su + Math.cos(a2) * 3.1, 0.3, sv + Math.sin(a2) * 3.1, 'marble', { seg: 10 }); } cy(4.3, 0.3, su, 3.3, sv, 'grey', { seg: 8 }); K.dome(tg, 2.6, X(su), 3.6, Z(sv), 'grey', { roof: 0 }); blk(su - 3.3, su + 3.3, sv - 3.3, sv + 3.3);
