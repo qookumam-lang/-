@@ -965,6 +965,13 @@
     else if (f.k === 'lamp') { cyl(q, 0.13, 0.02, 0, 0, 0, 'black', { seg: 10 }); cyl(q, 0.012, 1.4, 0, 0, 0, 'black', { seg: 5 }); cyl(q, 0.17, 0.26, 0, 1.36, 0, 'shojip', { seg: 12 }); const l = new T.PointLight(0xffd9a0, 5, 7, 1.6); l.position.set(f.x, 1.6, f.z); g.parent.add(l); }
   }
   const planCost = P => Math.round((P.furn || []).reduce((s2, f) => s2 + FURN[f.k][1], 0) + P.walls.reduce((s2, w) => { const e2 = (u, v) => u[0] === v[0] && u[1] === v[1], rs = w.f ? [] : P.rooms.filter(R => R.some((u, i2) => { const v = R[(i2 + 1) % R.length]; return (e2(u, w.a) && e2(v, w.b)) || (e2(u, w.b) && e2(v, w.a)); })), one = rs.length && rs.every(R => (P.lo || []).includes(R.map(q2 => q2.join(',')).join(';'))); return s2 + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * P.h * (one ? 1 : P.st || 1) * 25; }, 0) + P.ops.reduce((s2, o) => s2 + (o.k === 'win' ? 150 : 200), 0) + P.rooms.reduce((s2, R) => s2 + polyA(R) * (P.roof ? 70 : 30), 0));
+  // 歩道橋の歩く面の高さ（面がなければ null）: 橋の上は 5.3、階段は坂
+  function bridgeS(x, z) {
+    for (const Bd of TOWN.bridges || []) { const dz = z - Bd.zc; if (Math.abs(x) > Bd.hw) continue;
+      if (Math.abs(dz) < 1.14) return 5.3;
+      if (dz >= 1.14 && dz < 6.85 && Math.abs(Math.abs(x) - (Bd.hw - 1)) < 0.92) return Math.max(0.08, Math.min(5.3, 4.71 - ((dz - 1.36) / 0.3) * 0.272)); }
+    return null;
+  }
   function homeY(x, z, y) {                                  // 描いた家の床の高さ: 階段は坂、2階は床
     if (!TOWN.plan || !TOWN.plan.on || !TOWN.h2) return 0;
     for (const S2 of TOWN.stairs || []) { const ax = x - S2.x, az = z - S2.z, t = (ax * S2.dx + az * S2.dz) / S2.L + 0.5, e = Math.abs(-ax * S2.dz + az * S2.dx); if (e < S2.W / 2 + 0.1 && t > -0.03 && t < 1.03) { if (!S2.u) return Math.max(0, Math.min(1, t)) * TOWN.h2; const xl = ax * S2.dz - az * S2.dx, zl = (t - 0.5) * S2.L, zt = -S2.L / 2 + 1.7, k = Math.max(0, Math.min(1, (zl + S2.L / 2) / 1.7)); return zl > zt ? TOWN.h2 / 2 : xl < 0 ? k * TOWN.h2 / 2 : (2 - k) * TOWN.h2 / 2; } }
@@ -1968,8 +1975,8 @@
           });
           if (urban && L > 70 && i > 0) {                                                               // 歩道橋
             const zc = cz + 4, hw = AV + 4.2, G = 'concS', Rl = 'enamel';
-            b(tg, hw * 2, 0.4, 2.4, 0, 4.9, zc, G); [-1, 1].forEach(e => { b(tg, hw * 2, 1.1, 0.06, 0, 5.3, zc + e * 1.17, Rl); [-1, 1].forEach(e2 => K.cyl(tg, 0.32, 4.9, e2 * (lane + 1.0), 0, zc + e * 0.7, G, { seg: 10 })); });
-            [-1, 1].forEach(e => { const x = e * (hw - 1.0); for (let k = 0; k < 18; k++) b(tg, 1.9, 0.08, 0.32, x, 4.9 - (k + 1) * 0.272, zc + 1.2 + k * 0.3 + 0.16, G); [-1, 1].forEach(e2 => { b(tg, 0.1, 0.5, 6.6, x + e2 * 0.95, 2.2, zc + 3.9, G, { rx: 0.737 }); b(tg, 0.05, 0.08, 6.6, x + e2 * 0.95, 3.5, zc + 3.9, Rl, { rx: 0.737 }); }); K.cyl(tg, 0.2, 2.4, x, 0, zc + 3.9, G, { seg: 8 }); TOWN.blocks.push([x - 1, x + 1, zc + 1.2, zc + 6.7], [e * (lane + 1.0) - 0.35, e * (lane + 1.0) + 0.35, zc - 1.05, zc + 1.05]); });
+            b(tg, hw * 2, 0.4, 2.4, 0, 4.9, zc, G); (TOWN.bridges = TOWN.bridges || []).push({ zc, hw }); [-1, 1].forEach(e2 => b(tg, 0.06, 1.1, 2.4, e2 * (hw - 0.03), 5.3, zc, Rl)); [-1, 1].forEach(e => { b(tg, e > 0 ? hw * 2 - 4 : hw * 2, 1.1, 0.06, 0, 5.3, zc + e * 1.17, Rl); [-1, 1].forEach(e2 => K.cyl(tg, 0.32, 4.9, e2 * (lane + 1.0), 0, zc + e * 0.7, G, { seg: 10 })); });
+            [-1, 1].forEach(e => { const x = e * (hw - 1.0); for (let k = 0; k < 18; k++) b(tg, 1.9, 0.08, 0.32, x, 4.9 - (k + 1) * 0.272, zc + 1.2 + k * 0.3 + 0.16, G); [-1, 1].forEach(e2 => { b(tg, 0.1, 0.5, 6.6, x + e2 * 0.95, 2.2, zc + 3.9, G, { rx: 0.737 }); b(tg, 0.05, 0.08, 6.6, x + e2 * 0.95, 3.5, zc + 3.9, Rl, { rx: 0.737 }); }); K.cyl(tg, 0.2, 2.4, x, 0, zc + 3.9, G, { seg: 8 }); TOWN.blocks.push([e * (lane + 1.0) - 0.35, e * (lane + 1.0) + 0.35, zc - 1.05, zc + 1.05]); });
             const D2 = DIST[Math.min(DIST.length - 1, i)], gm = cv(512, 256, (x, W3, H3) => { x.fillStyle = '#0b4ea2'; x.fillRect(0, 0, W3, H3); x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(8, 8, W3 - 16, H3 - 16); x.fillStyle = '#fff'; x.font = 'bold 60px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('↑ ' + D2.n, W3 / 2, H3 * 0.36); x.font = 'bold 34px sans-serif'; x.fillText('大通り', W3 / 2, H3 * 0.72); });
             b(tg, 4.2, 2.1, 0.08, -lane / 2, 5.4, zc + 1.26, 'blue').material = gm;
           }
@@ -2181,7 +2188,11 @@
       STEP = STEP0; cols = null; TOWN.indoor = !!(TOWN.shops && TOWN.shops.some(B => W.x > B[0] && W.x < B[1] && W.z > B[2] && W.z < B[3])) || !!(TOWN.roomsW && TOWN.roomsW.some(R => inPoly(W.x, W.z, R)));
       const up2 = !!TOWN.h2 && W.y > TOWN.h2 * 0.6; gy = homeY(W.x, W.z, W.y);
       const inB = (B, x, z) => x > B[0] - 0.3 && x < B[1] + 0.3 && z > B[2] - 0.3 && z < B[3] + 0.3;
-      const hit = (x, z) => TOWN.blocks.some(B => inB(B, x, z) && !inB(B, W.x, W.z)) || (TOWN.segs   /* いま中に埋まっている物は当たりから外す（動けなくならないように。出れば元どおり当たる） */ && TOWN.segs.some(g2 => !(g2[4] === 1 && up2) && !(g2[4] === 2 && !up2) && segD(x, z, g2[0], g2[1], g2[2], g2[3]) < 0.32));
+      const bs0 = bridgeS(W.x, W.z), onB = bs0 != null && Math.abs(bs0 - W.y) < 0.9;   // 歩道橋: 段差0.65までは上がれる。下は頭がつかえなければくぐれる。上からは手すりで落ちない
+      const hitBr = (x, z) => { const sf = bridgeS(x, z); if (sf == null) return onB && W.y > 0.9 && !TOWN.air; if (Math.abs(sf - W.y) <= 0.65) return false; return W.y < sf ? sf - W.y < 2.6 : !TOWN.air; };
+      if (bs0 != null && (onB || (TOWN.air && W.y >= bs0 - 0.1 && W.y < bs0 + 2.5))) gy = Math.max(gy, bs0);
+      if (onB && !TOWN.air) W.y = bs0;
+      const hit = (x, z) => hitBr(x, z) || (!(onB && W.y > 2.6) && TOWN.blocks.some(B => inB(B, x, z) && !inB(B, W.x, W.z))) || (TOWN.segs   /* いま中に埋まっている物は当たりから外す（動けなくならないように。出れば元どおり当たる） */ && TOWN.segs.some(g2 => !(g2[4] === 1 && up2) && !(g2[4] === 2 && !up2) && segD(x, z, g2[0], g2[1], g2[2], g2[3]) < 0.32));
       const B = TOWN.bounds;
       if (!hit(W.x + dx, W.z)) W.x = Math.max(B[0], Math.min(B[1], W.x + dx));
       if (!hit(W.x, W.z + dz)) W.z = Math.max(B[2], Math.min(B[3], W.z + dz));
