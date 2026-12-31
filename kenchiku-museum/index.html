@@ -132,6 +132,9 @@ body.build #tbar,body.build #gmenu,body.build #gm,body.build #modes,body.build #
 #bld-info{flex:1;min-width:0;color:#fff;font-size:12.5px;font-weight:700;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.6);line-height:1.35}
 #bld-undo,#bld-ok{border:0;border-radius:999px;font-weight:800;box-shadow:0 3px 0 rgba(0,0,0,.35)}
 #bld-undo{width:42px;height:42px;font-size:20px;background:#fff;color:#1a1f2b}
+#bld-fl{border:0;border-radius:999px;height:42px;padding:0 14px;font-size:14px;font-weight:800;background:#fff;color:#1a1f2b;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+#bld-fl.on{background:#ffd23c}
+#bld-fl:active{transform:translateY(2px);box-shadow:none}
 #bld-ok{padding:11px 18px;font-size:15px;background:#3dbb5d;color:#fff}
 #bld-undo:active,#bld-ok:active,#bld-items button:active{transform:translateY(2px);box-shadow:none}
 #bld-tray{background:linear-gradient(#232a3a,#161b27);border-top:3px solid #ffd23c;border-radius:18px 18px 0 0;padding:8px 8px calc(env(safe-area-inset-bottom) + 10px);box-shadow:0 -6px 24px rgba(0,0,0,.35)}
@@ -281,7 +284,7 @@ h2.sub{margin-top:16px}
       <div id="pop" aria-hidden="true"></div>
       <div id="say" hidden><b id="say-n"></b><span id="say-t"></span></div>
       <div id="bld" hidden>
-        <div id="bld-top"><span id="bld-coin"></span><span id="bld-info"></span><button type="button" id="bld-undo" aria-label="元に戻す">↶</button><button type="button" id="bld-ok">完成</button></div>
+        <div id="bld-top"><span id="bld-coin"></span><span id="bld-info"></span><button type="button" id="bld-fl" hidden aria-label="階を切り替える">1階</button><button type="button" id="bld-undo" aria-label="元に戻す">↶</button><button type="button" id="bld-ok">完成</button></div>
         <div id="bld-tray"><div id="bld-tabs"></div><div id="bld-items"></div></div>
       </div>
       <div id="book" hidden role="dialog" aria-label="建築手帳"><div id="book-h"><b>建築手帳</b><span id="book-s"></span><button type="button" id="book-x">とじる</button></div><div id="book-l"></div></div>
