@@ -960,10 +960,19 @@
       const xs = R.map(p2 => p2[0]), zs = R.map(p2 => p2[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), c = R.reduce((a2, p2) => [a2[0] + p2[0] / R.length, a2[1] + p2[1] / R.length], [0, 0]);
       if (PE.on) { /* 建築中は屋根を外す */ }
       else if (P.roof === 1) { slab(R, h + 0.25, 0.2, 'white', 1.06); slab(R, h + 0.3, 0.04, 'grey', 0.96); }
-      else if (P.roof > 1) { slab(R, h + 0.12, 0.06, 'white');                // 棟は長い辺の向き。4=寄棟、5=片流れ
-        const rw = x1 - x0 + 1.1, rd = z1 - z0 + 1.1, alongX = rw >= rd, sp = Math.min(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, rm = P.roof === 3 ? 'slate' : P.roof === 5 ? 'roofsteel' : 'kawara';
-        if (P.roof === 5) { const hh = Math.max(0.7, sp * 0.2), a = rw / 2, b2 = rd / 2, me = K.frust(q, [[-a, 0, -b2], [a, 0, -b2], [a, 0, b2], [-a, 0, b2]], alongX ? [[-a, 0.12, -b2], [a, 0.12, -b2], [a, hh, b2], [-a, hh, b2]] : [[-a, 0.12, -b2], [a, hh, -b2], [a, hh, b2], [-a, 0.12, b2]], rm, { roof: 0 }); me.position.set(mx, h + 0.1, mz); }
-        else { const hh = Math.max(0.9, sp * (P.roof === 4 ? 0.2 : 0.24)), hip = P.roof === 4, rl = Math.max(0.5, Math.abs(rw - rd)); K.roof(q, rw, rd, hh, mx, h + 0.1, mz, rm, alongX ? { roof: 0, tw: hip ? rl : rw, td: 0 } : { roof: 0, tw: 0, td: hip ? rl : rd }); } }
+      else if (P.roof > 1) { slab(R, h + 0.12, 0.06, 'white');                // 棟は長い辺の向き。妻壁は外壁の材料、その上に軒の出た屋根板。4=寄棟、5=片流れ
+        const alongX = x1 - x0 >= z1 - z0, L = alongX ? x1 - x0 : z1 - z0, S = alongX ? z1 - z0 : x1 - x0, rm = P.roof === 3 ? 'slate' : P.roof === 5 ? 'roofsteel' : 'kawara';
+        const adj = (ax, v, a0, a1) => P.rooms.some((O, oi) => { if (oi === ri) return false; const ox = O.map(p2 => p2[ax]), oz = O.map(p2 => p2[1 - ax]), o0 = Math.min(...ox), o1 = Math.max(...ox); return o0 < v + 0.3 && o1 > v - 0.3 && Math.min(a1, Math.max(...oz)) - Math.max(a0, Math.min(...oz)) > 0.3; });   // その辺に別の部屋が接していれば軒を出さない
+        const OV = 0.55, ov = { x0: adj(0, x0, z0, z1) ? 0.04 : OV, x1: adj(0, x1, z0, z1) ? 0.04 : OV, z0: adj(1, z0, x0, x1) ? 0.04 : OV, z1: adj(1, z1, x0, x1) ? 0.04 : OV };
+        const ex0 = alongX ? ov.x0 : ov.z1, ex1 = alongX ? ov.x1 : ov.z0, ez0 = alongX ? ov.z0 : ov.x0, ez1 = alongX ? ov.z1 : ov.x1, th = 0.09;
+        const g2 = new T.Group(); g2.position.set((x0 + x1) / 2, h + 0.1, (z0 + z1) / 2); g2.rotation.y = alongX ? 0 : Math.PI / 2; q.add(g2);
+        if (P.roof === 4) { const hh = Math.max(0.9, S * 0.2); K.roof(g2, L + ex0 + ex1, S + ez0 + ez1, hh, (ex1 - ex0) / 2, 0, (ez1 - ez0) / 2, rm, { roof: 0, tw: Math.max(0.5, L - S), td: 0 }); }
+        else if (P.roof === 5) { const hh = Math.max(0.7, S * 0.2), a = (L + TH) / 2, b2 = (S + TH) / 2, an = Math.atan(hh / S), run = S + ez0 + ez1;
+          K.frust(g2, [[-a, 0, -b2], [a, 0, -b2], [a, 0, b2], [-a, 0, b2]], [[-a, 0.02, -b2], [a, 0.02, -b2], [a, hh, b2], [-a, hh, b2]], WM, { roof: 0 });
+          K.box(g2, L + ex0 + ex1, th, run / Math.cos(an), (ex1 - ex0) / 2, hh / 2 + Math.tan(an) * (ez1 - ez0) / 2 + 0.07 - th / 2, (ez1 - ez0) / 2, rm, { rx: -an }); }
+        else { const hh = Math.max(0.9, S * 0.24), an = Math.atan(hh / (S / 2)); K.roof(g2, L + TH, S + TH, hh, 0, 0, 0, WM, { roof: 0 });
+          [[-1, ez0], [1, ez1]].forEach(sd => { const run = S / 2 + sd[1]; K.box(g2, L + ex0 + ex1, th, run / Math.cos(an) + 0.06, (ex1 - ex0) / 2, hh - Math.tan(an) * run / 2 + 0.07 - th / 2, sd[0] * run / 2, rm, { rx: sd[0] * an }); });
+          K.box(g2, L + ex0 + ex1, 0.07, 0.32, (ex1 - ex0) / 2, hh + 0.09, 0, P.roof === 3 ? 'greyd' : 'slate'); } }
       if (st > 1 && P.roof && ri < 4 && !PE.on) { const l2 = new T.PointLight(0xfff1dc, 8, 11, 1.5); l2.position.set(c[0], h - 0.3, c[1]); q.parent.add(l2); }
       if (P.roof && ri < 4 && !PE.on) { const cy = (st > 1 ? hs - 0.1 : h) + 0.02; K.cyl(q, 0.22, 0.05, c[0], cy - 0.05, c[1], 'shojip', { seg: 14 }); const l = new T.PointLight(0xfff1dc, 9, 11, 1.5); l.position.set(c[0], cy - 0.3, c[1]); q.parent.add(l); }
     });
