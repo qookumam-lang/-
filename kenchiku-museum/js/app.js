@@ -186,6 +186,7 @@
   let anchors = [], curBB = null;
   /* ── 敷地の地面: 建物ごとに合う地面（舗装・芝・玉砂利・林床…）を、縁をぼかした円で敷く。
         となりの敷地やテーマ全体の地面とは境目なしにつながる ── */
+  const PRE = { ise: 14, izumo: 12, horyuji: 16, nandaimon: 12, taian: 9, parthenon: 14, pantheon: 16, hagia: 16, nakagin: 11 };   // 名建築の両脇に取る、周辺環境の帯の幅(m)
   const SET = { sumiyoshi: 'asphalt', tounoie: 'asphalt', skyhouse: 'grass', masuzawa: 'grass', karuizawa: 'grass',
     savoye: 'grass', fallingwater: 'grass', farnsworth: 'grass', schroder: 'paving',
     ise: 'gravel', izumo: 'gravel', horyuji: 'gravel', nandaimon: 'gravel', taian: 'grass',
@@ -1399,7 +1400,7 @@
       const Q = [{ sx: -1, n: 1 }, { sx: 1, n: 1 }, { sx: -1, n: 0 }, { sx: 1, n: 0 }];
       const GAP = D.fill === 'city' ? 32 : D.fill === 'house' ? 20 : 8, LEAD = D.fill === 'city' ? 22 : 0;      // 名建築どうしの間をあけ、その間を街並みで埋める
       Q.forEach(q => { q.x = AV + 5 + LEAD; q.items = []; });
-      lots.slice().sort((a, c) => c.w - a.w).forEach(L => { const q = Q.reduce((a, c) => (a.x <= c.x ? a : c)); q.items.push(L); L.q = q; L.off = q.x; q.x += L.w + GAP; });
+      lots.slice().sort((a, c) => c.w - a.w).forEach(L => { const q = Q.reduce((a, c) => (a.x <= c.x ? a : c)); q.items.push(L); L.q = q; L.pad = PRE[L.id] || 0; L.off = q.x + L.pad; q.x += L.w + L.pad * 2 + GAP; });
       const depth = n => Math.max(12, ...lots.filter(L => L.q.n === n).map(L => L.d)) + 4;
       const Dn = depth(1), Ds = depth(0);
       if (di) z -= prevN + ST + 12 + Ds + ST;
@@ -1409,7 +1410,7 @@
         if (q.n) { L.rot = 0; L.px = cx - mx; L.pz = z - ST - 2.5 - bx.max.z; } else { L.rot = Math.PI; L.px = cx + mx; L.pz = z + ST + 2.5 + bx.max.z; }
         L.cs = Math.cos(L.rot); L.sn = Math.sin(L.rot);
         const zc = q.n ? z - ST - L.d / 2 : z + ST + L.d / 2;
-        L.rect = [cx - L.w / 2, cx + L.w / 2, zc - L.d / 2, zc + L.d / 2];
+        L.rect = [cx - L.w / 2, cx + L.w / 2, zc - L.d / 2, zc + L.d / 2]; L.zone = [L.rect[0] - L.pad, L.rect[1] + L.pad, L.rect[2], L.rect[3]];
         L.cx = cx; L.cz = zc; L.rad = Math.hypot(L.w, L.d) / 2;
         const hb = L.hb, hx = (hb.min.x + hb.max.x) / 2;
         L.front = [L.px + hx * L.cs, q.n ? z - ST + 1.2 : z + ST - 1.2, q.n ? 0 : Math.PI];
@@ -1444,7 +1445,7 @@
         }
         if (D.fill === 'house' || D.fill === 'city') {                                   // 名建築の間と、大通りとの間は、あとで店やビルを並べる
           if (LEAD) (TOWN.gaps = TOWN.gaps || []).push([q.sx, AV + 5, AV + 5 + LEAD - 1.5, z, q.n, D.fill]);
-          q.items.forEach(L => (TOWN.gaps = TOWN.gaps || []).push([q.sx, L.off + L.w + 1.5, L.off + L.w + GAP - 1.5, z, q.n, D.fill]));
+          q.items.forEach(L => (TOWN.gaps = TOWN.gaps || []).push([q.sx, L.off + L.w + L.pad + 1.5, L.off + L.w + L.pad + GAP - 1.5, z, q.n, D.fill]));
         }
       });
       D.x1 = Math.max(...Q.map(q => q.x)) + 6;
@@ -1466,7 +1467,7 @@
     {
       const Pp = K.props, PIh = Math.PI / 2, COL = ['red', 'blue', 'green', 'ochre', 'verm', 'yellow'], BODY_ = ['white', 'grey', 'concS', 'hsred', 'plaster', 'brick', 'concd'];
       const world = (cx, cz, ry, lx, lz, w, d) => { const sn = Math.sin(ry), cs = Math.cos(ry), x = cx + lx * cs + lz * sn, zz = cz - lx * sn + lz * cs, sw = Math.abs(sn) > 0.5; return [x - (sw ? d : w) / 2, x + (sw ? d : w) / 2, zz - (sw ? w : d) / 2, zz + (sw ? w : d) / 2]; };
-      const okAt = (B, m) => !(B[0] < TOWN.homeR[1] + 2 && B[1] > TOWN.homeR[0] - 2 && B[2] < TOWN.homeR[3] + 2 && B[3] > TOWN.homeR[2] - 2) && !TOWN.lots.some(L => B[0] < L.rect[1] + m && B[1] > L.rect[0] - m && B[2] < L.rect[3] + m && B[3] > L.rect[2] - m) && !TOWN.roads.some(R => B[0] < R[1] && B[1] > R[0] && B[2] < R[3] && B[3] > R[2]) && !TOWN.blocks.some(K2 => B[0] < K2[1] && B[1] > K2[0] && B[2] < K2[3] && B[3] > K2[2]);
+      const okAt = (B, m) => !(B[0] < TOWN.homeR[1] + 2 && B[1] > TOWN.homeR[0] - 2 && B[2] < TOWN.homeR[3] + 2 && B[3] > TOWN.homeR[2] - 2) && !TOWN.lots.some(L => B[0] < L.zone[1] + m && B[1] > L.zone[0] - m && B[2] < L.zone[3] + m && B[3] > L.zone[2] - m) && !TOWN.roads.some(R => B[0] < R[1] && B[1] > R[0] && B[2] < R[3] && B[3] > R[2]) && !TOWN.blocks.some(K2 => B[0] < K2[1] && B[1] > K2[0] && B[2] < K2[3] && B[3] > K2[2]);
       const win = p => (r() < p ? FX.winA : FX.winB);
       const bldg = (cx, cz, ry, w, d, h, low, simple) => {                   // 正面は +z。1階は店、上は窓、屋上に設備
         const q = new T.Group(); q.position.set(cx, 0, cz); q.rotation.y = ry;
@@ -1694,6 +1695,77 @@
           }
         });
       }
+      // 名建築の周辺環境: 敷地の両脇の帯に、その建物が実際に置かれている場所の要素を建てる（当たり判定つき）
+      TOWN.lots.forEach(L => {
+        const pd = L.pad; if (!pd) return;
+        const n = L.q.n, sg = n ? -1 : 1, zf = n ? L.rect[3] : L.rect[2], hw = L.w / 2, Dp = L.d, fr = n ? 0 : Math.PI;
+        const X = u => L.cx + u, Z = v => zf + sg * v; let sd = L.cx * 13 + 7; const rr = () => { sd = (sd * 16807 + 11) % 2147483647; return (sd % 10000) / 10000; };
+        const bx = (w, h, d, u, y, v, m, o) => b(tg, w, h, d, X(u), y, Z(v), m, o), cy = (rad, h, u, y, v, m, o) => K.cyl(tg, rad, h, X(u), y, Z(v), m, o);
+        const blk = (u0, u1, v0, v1) => TOWN.blocks.push([Math.min(X(u0), X(u1)), Math.max(X(u0), X(u1)), Math.min(Z(v0), Z(v1)), Math.max(Z(v0), Z(v1))]);
+        const tree = (u, v, h, o) => K.tree(tg, X(u), 0, Z(v), h, Object.assign({ lite: 1, seed: Math.round(u * 7 + v * 3 + 50) }, o));
+        const wallU = (u0, u1, v, h, th, m, cap) => { bx(Math.abs(u1 - u0), h, th, (u0 + u1) / 2, 0, v, m); if (cap) bx(Math.abs(u1 - u0) + 0.2, 0.22, th + 0.7, (u0 + u1) / 2, h, v, cap); blk(u0, u1, v - th / 2, v + th / 2); };
+        const wallV = (u, v0, v1, h, th, m, cap) => { bx(th, h, Math.abs(v1 - v0), u, 0, (v0 + v1) / 2, m); if (cap) bx(th + 0.7, 0.22, Math.abs(v1 - v0) + 0.2, u, h, (v0 + v1) / 2, cap); blk(u - th / 2, u + th / 2, v0, v1); };
+        const ring = (h, th, m, cap, gate) => { const o = hw + pd - 0.6; [-1, 1].forEach(e => { wallV(e * o, 1.6, Dp - 0.6, h, th, m, cap); wallU(e * gate, e * o, 1.6, h, th, m, cap); }); wallU(-o, o, Dp - 0.6, h, th, m, cap); };
+        const ground = kind => [-1, 1].forEach(e => strip(pd, Dp, kind, X(e * (hw + pd / 2)), (L.rect[2] + L.rect[3]) / 2, -0.061));
+        const gate = (u, v, w, m, shin) => { [-1, 1].forEach(e => { cy(0.2, 4.3, u + e * w / 2, 0, v, m, { seg: 12 }); blk(u + e * w / 2 - 0.25, u + e * w / 2 + 0.25, v - 0.25, v + 0.25); }); bx(w + 1.7, 0.3, 0.3, u, 4.3, v, m); bx(w + (shin ? 0 : 0.9), 0.2, 0.14, u, 3.4, v, m); };
+        const hut = (u, v, w, d, h, m, rm) => { bx(w, h, d, u, 0.5, v, m); [-1, 1].forEach(e => [-1, 1].forEach(f => bx(0.14, 0.5, 0.14, u + e * (w / 2 - 0.1), 0, v + f * (d / 2 - 0.1), m))); K.roof(tg, w + 1.2, d + 1.6, h * 0.55, X(u), h + 0.5, Z(v), rm, { roof: 0 }); blk(u - w / 2, u + w / 2, v - d / 2, v + d / 2); };
+        const id = L.id, sides = f => [-1, 1].forEach(e => f(e, e * hw, e * (hw + pd)));
+        if (id === 'ise') {                                              // 板垣と神明鳥居、杉の大木、東に古殿地（次の遷宮の敷地）と覆屋
+          ground('gravel'); ring(1.9, 0.1, 'hinoki', 'hinoki', 2.8); gate(0, 1.6, 4.6, 'hinoki', 1);
+          const cu = hw + pd / 2; strip(pd - 4, Dp - 9, 'path', X(cu), (L.rect[2] + L.rect[3]) / 2, -0.058);
+          hut(cu, Dp / 2, 1.0, 1.0, 1.1, 'hinoki', 'hinoki');
+          for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.78; bx(0.1, 0.7, 0.1, cu + Math.cos(a) * 2.2, 0, Dp / 2 + Math.sin(a) * 2.2, 'hinoki'); }
+          [[0.25, 0.2], [0.75, 0.25], [0.3, 0.55], [0.7, 0.62], [0.45, 0.86]].forEach(q2 => { const u = -(hw + pd * q2[0]), v = 3 + (Dp - 6) * q2[1]; tree(u, v, 17 + rr() * 5, { kind: 'conifer' }); blk(u - 0.5, u + 0.5, v - 0.5, v + 0.5); });
+        } else if (id === 'izumo') {                                     // 瑞垣と鳥居、両脇の摂社、松、手水舎と灯籠
+          ground('gravel'); ring(2.1, 0.12, 'woodd', 'slate', 3); gate(0, 1.6, 5, 'woodd', 0);
+          sides((e, a, o) => { const u = (a + o) / 2; hut(u, Dp * 0.62, 3.2, 4, 3.4, 'woodd', 'slate'); bx(1.4, 0.5, 1.6, u, 0, Dp * 0.62 - 2.9, 'woodd'); tree(u + e * 2, Dp * 0.25, 9, { r: 3 }); tree(u - e * 2.5, Dp * 0.9, 10, { r: 3.2 }); K.props.toro(tg, X(a + e * 2.2), Z(4.5), fr); });
+          K.props.chozuya(tg, X(-(hw + pd / 2)), Z(6), fr); blk(-(hw + pd / 2) - 1.5, -(hw + pd / 2) + 1.5, 5, 7);
+        } else if (id === 'horyuji') {                                   // 西院伽藍: 塔の東に金堂、まわりを回廊が囲む
+          ground('gravel'); const o = hw + pd - 2.2;
+          const cor = (u0, u1, v0, v1) => { const hz = Math.abs(v1 - v0) > Math.abs(u1 - u0), len = hz ? Math.abs(v1 - v0) : Math.abs(u1 - u0), um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+            hz ? wallV(um + Math.sign(um) * 1.7, v0, v1, 3, 0.25, 'plaster') : wallU(u0, u1, vm + 1.7, 3, 0.25, 'plaster');
+            for (let k = 0; k <= Math.round(len / 3.2); k++) { const t = k / Math.round(len / 3.2) - 0.5; cy(0.2, 3, hz ? um - Math.sign(um) * 1.5 : um + t * len, 0, hz ? vm + t * len : vm - 1.5, 'woodd', { seg: 10 }); }
+            K.roof(tg, hz ? 4.6 : len + 1, hz ? len + 1 : 4.6, 1.25, X(um), 3, Z(vm), 'kawara', hz ? { roof: 0, tw: 0, td: len + 1 } : { roof: 0 }); };
+          [-1, 1].forEach(e => { cor(e * o, e * o, 3, Dp - 3); cor(e * 4, e * o, 3, 3); }); cor(-o, o, Dp - 3, Dp - 3);
+          const ku = hw + pd * 0.45, kv = Dp * 0.5;                        // 金堂（二重の入母屋）
+          bx(14, 1.1, 11.5, ku, 0, kv, 'granite'); bx(10.2, 4, 7.8, ku, 1.1, kv, 'plaster'); for (let k = 0; k < 6; k++) [-1, 1].forEach(f => cy(0.24, 4, ku - 5.4 + k * 2.16, 1.1, kv + f * 4.2, 'woodd', { seg: 10 }));
+          K.roof(tg, 15, 12.4, 2.3, X(ku), 5.1, Z(kv), 'kawara', { roof: 0, tw: 9.6, td: 7 }); bx(8.4, 2.4, 6, ku, 7.2, kv, 'plaster'); K.roof(tg, 12, 9.4, 3, X(ku), 9.6, Z(kv), 'kawara', { roof: 0, tw: 6, td: 0 }); blk(ku - 7, ku + 7, kv - 5.75, kv + 5.75);
+          [[-(hw + pd * 0.4), Dp * 0.3], [-(hw + pd * 0.5), Dp * 0.72]].forEach(q2 => { tree(q2[0], q2[1], 9, { r: 3 }); blk(q2[0] - 0.4, q2[0] + 0.4, q2[1] - 0.4, q2[1] + 0.4); }); K.props.toro(tg, X(-(hw + 3)), Z(6), fr, { s: 1.3 });
+        } else if (id === 'nandaimon') {                                 // 門の両脇にのびる築地塀、参道の松と灯籠
+          ground('gravel');
+          sides((e, a, o) => { wallU(a - e * 2.5, o, Dp / 2, 3.4, 0.9, 'plaster', 'kawara'); for (let k = 0; k < 4; k++) bx(Math.abs(o - a) + 2.5, 0.05, 0.92, (a - e * 2.5 + o) / 2, 0.6 + k * 0.62, Dp / 2, 'tsuchikabe'); [0.3, 0.75].forEach(t => { const u = a + (o - a) * t, v = 5 + rr() * 2; tree(u, v, 9 + rr() * 2, { r: 3.2 }); blk(u - 0.4, u + 0.4, v - 0.4, v + 0.4); }); K.props.toro(tg, X(a + e * 1.8), Z(3.2), fr, { s: 1.4 }); });
+        } else if (id === 'taian') {                                     // 露地: 飛石、蹲踞、灯籠、竹垣と植込み
+          ground('grass'); const o = hw + pd - 0.5; [-1, 1].forEach(e => { K.props.hedge(tg, X(e * o), Z(1.5), X(e * o), Z(Dp - 0.5), 1.7); blk(e * o - 0.3, e * o + 0.3, 1.5, Dp - 0.5); }); K.props.hedge(tg, X(-o), Z(Dp - 0.5), X(o), Z(Dp - 0.5), 1.7); blk(-o, o, Dp - 0.8, Dp - 0.2);
+          K.props.fence(tg, X(-o), Z(1.5), X(-2), Z(1.5), { m: 'hinoki' }); K.props.fence(tg, X(2), Z(1.5), X(o), Z(1.5), { m: 'hinoki' }); blk(-o, -2, 1.3, 1.7); blk(2, o, 1.3, 1.7);
+          for (let k = 0; k < 9; k++) cy(0.26 + rr() * 0.1, 0.06, -(hw + 1.2 + k * 0.25) + Math.sin(k * 1.7) * 0.25, 0, 1.2 + k * 0.72, 'granite', { seg: 7 });
+          const tu = -(hw + 3.6), tv = Dp * 0.55; cy(0.34, 0.42, tu, 0, tv, 'granite', { seg: 9 }); cy(0.22, 0.02, tu, 0.42, tv, 'water', { seg: 9 }); [[0.6, 0.1], [-0.5, 0.35], [0.1, -0.6]].forEach(q2 => cy(0.24, 0.12, tu + q2[0], 0, tv + q2[1], 'granite', { seg: 6 })); blk(tu - 0.4, tu + 0.4, tv - 0.4, tv + 0.4);
+          K.props.toro(tg, X(tu - 1.1), Z(tv + 0.9), fr, { s: 0.8 });
+          [[-(hw + 6), 0.3], [-(hw + 5), 0.8], [hw + 3, 0.25], [hw + 6, 0.6], [hw + 3.5, 0.88]].forEach(q2 => { const v = 2 + (Dp - 4) * q2[1]; tree(q2[0], v, 4.5 + rr() * 1.5, { r: 1.9 }); blk(q2[0] - 0.25, q2[0] + 0.25, v - 0.25, v + 0.25); });
+        } else if (id === 'parthenon') {                                 // アクロポリスの丘: 岩盤、倒れた円柱の太鼓石、大理石の部材、オリーブと糸杉
+          ground('earth');
+          sides((e, a, o) => {
+            for (let k = 0; k < 9; k++) { const u = a + (o - a) * (0.12 + rr() * 0.8), v = 2 + rr() * (Dp - 4), w = 0.8 + rr() * 1.6; bx(w, 0.35 + rr() * 0.5, 0.6 + rr() * 0.8, u, 0, v, 'marble', { ry: rr() * 3 }); if (w > 1.7) blk(u - 0.7, u + 0.7, v - 0.5, v + 0.5); }
+            for (let k = 0; k < 3; k++) { const u = a + (o - a) * (0.25 + k * 0.25), v = Dp * (0.2 + 0.3 * k) + rr() * 2, nn = 1 + Math.floor(rr() * 3); for (let j = 0; j < nn; j++) cy(0.85, 0.75, u + (rr() - 0.5) * 0.12, j * 0.76, v, 'marble', { seg: 20 }); blk(u - 0.9, u + 0.9, v - 0.9, v + 0.9); }
+            const cu = a + (o - a) * 0.6, cv = Dp * 0.72; for (let j = 0; j < 7 - (e > 0 ? 3 : 0); j++) cy(0.8 - j * 0.012, 0.9, cu, j * 0.9, cv, 'marble', { seg: 20 }); blk(cu - 0.9, cu + 0.9, cv - 0.9, cv + 0.9);
+            [[0.3, 0.12, 4.5, 0], [0.75, 0.45, 5, 0], [0.4, 0.9, 9, 1]].forEach(q2 => { const u = a + (o - a) * q2[0], v = 2 + (Dp - 4) * q2[1]; tree(u, v, q2[2], q2[3] ? { kind: 'conifer', r: 0.9 } : { r: 2.2 }); blk(u - 0.3, u + 0.3, v - 0.3, v + 0.3); });
+            K.props.stonewall(tg, X(o - e * 0.4), Z(2), X(o - e * 0.4), Z(Dp - 1), 0.9); blk(o - e * 0.4 - 0.3, o - e * 0.4 + 0.3, 2, Dp - 1);
+          });
+        } else if (id === 'pantheon' || id === 'nakagin') {              // ロトンダ広場を囲むローマの建物と噴水 ／ 隣に建て込むオフィスビル
+          ground(id === 'pantheon' ? 'paving' : 'asphalt');
+          const pal = (u0, u1, v0, v1, h, m) => { const w = Math.abs(u1 - u0), d = Math.abs(v1 - v0), um = (u0 + u1) / 2, vm = (v0 + v1) / 2; bx(w, h, d, um, 0, vm, m); bx(w + 0.5, 0.35, d + 0.5, um, h, vm, 'plaster'); bx(w + 0.16, 0.2, d + 0.16, um, 4.2, vm, 'plaster'); blk(u0, u1, v0, v1);
+            [[0, 1, v0 - 0.06, w], [1, 0, 0, d]].forEach((F2, fi) => { const len = F2[3], nn = Math.max(2, Math.floor(len / 2.6)); for (let k = 0; k < nn; k++) { const t = (k + 0.5) / nn - 0.5;
+              const put = (ww, hh, y, mm, dz) => fi ? [u0, u1].forEach((uu, ui) => bx(0.1, hh, ww, uu + (ui ? 1 : -1) * Math.sign(u1 - u0) * (0.05 + (dz || 0)), y, vm + t * len, mm)) : bx(ww, hh, 0.1, um + t * len, y, v0 - 0.05 - (dz || 0), mm);
+              put(1.5, 2.9, 0.1, 'blackst'); for (let y = 5.2; y + 2 < h; y += 3.3) { put(1.0, 1.7, y, 'blackst'); put(1.5, 0.12, y - 0.14, 'plaster', 0.06); put(0.28, 1.7, y, 'green', 0.04); } } }); };
+          if (id === 'pantheon') { sides((e, a, o) => { const i0 = a + e * 0.6, o0 = o - e * 0.3; if (e < 0) { pal(i0, o0, 1.5, Dp * 0.42, 17, 'ochre'); pal(i0, o0, Dp * 0.42 + 0.3, Dp - 1, 14.5, 'tsuchikabe'); } else { pal(i0, o0, 13, Dp * 0.55, 15.5, 'tsuchikabe'); pal(i0, o0, Dp * 0.55 + 0.3, Dp - 1, 18, 'ochre'); } });
+            const fu = hw + pd * 0.5, fv = 6.5; cy(3.4, 0.25, fu, 0, fv, 'marble', { seg: 28 }); cy(3, 0.6, fu, 0.25, fv, 'marble', { seg: 28 }); cy(2.75, 0.04, fu, 0.84, fv, 'water', { seg: 28 }); cy(1.3, 1.5, fu, 0.3, fv, 'rock', { seg: 9, rt: 0.9 }); bx(0.9, 1, 0.9, fu, 1.8, fv, 'marble'); cy(0.36, 5.4, fu, 2.8, fv, 'hsred', { seg: 4, rt: 0.2 }); cy(0.2, 0.3, fu, 8.2, fv, 'hsred', { seg: 4, rt: 0.01 }); blk(fu - 3.4, fu + 3.4, fv - 3.4, fv + 3.4);
+          } else sides((e, a, o) => { const w = pd - 0.8, d = Math.min(Dp - 2, 15), h = e < 0 ? 30 : 23; bldg(X(a + e * (0.4 + w / 2)), Z(1.2 + d / 2), fr, w, d, h, 0); blk(a + e * 0.4, a + e * (0.4 + w), 1.2, 1.2 + d); });
+        } else if (id === 'hagia') {                                     // 庭園: 泉亭（シャドゥルヴァン）、霊廟、糸杉、植込みとベンチ
+          ground('grass');
+          const su = hw + pd * 0.5, sv = 9; cy(3.6, 0.3, su, 0, sv, 'marble', { seg: 8 }); cy(2, 1.1, su, 0.3, sv, 'marble', { seg: 16 }); for (let k = 0; k < 8; k++) { const a2 = k * Math.PI / 4 + 0.39; cy(0.16, 3, su + Math.cos(a2) * 3.1, 0.3, sv + Math.sin(a2) * 3.1, 'marble', { seg: 10 }); } cy(4.3, 0.3, su, 3.3, sv, 'grey', { seg: 8 }); K.dome(tg, 2.6, X(su), 3.6, Z(sv), 'grey', { roof: 0 }); blk(su - 3.3, su + 3.3, sv - 3.3, sv + 3.3);
+          const tu = -(hw + pd * 0.5), tv = Dp * 0.3; cy(5.2, 6.5, tu, 0, tv, 'hsred', { seg: 8 }); cy(5.5, 0.4, tu, 6.5, tv, 'plaster', { seg: 8 }); K.dome(tg, 5, X(tu), 6.9, Z(tv), 'grey', { roof: 0 }); bx(2.2, 3.4, 0.2, tu, 0, tv - 4.85, 'blackst'); blk(tu - 5.2, tu + 5.2, tv - 5.2, tv + 5.2);
+          sides((e, a, o) => { [0.55, 0.7, 0.85].forEach((t, k) => { const u = a + (o - a) * (0.25 + (k % 2) * 0.5), v = Dp * t; tree(u, v, 11 + rr() * 3, { kind: 'conifer', r: 1.0 }); blk(u - 0.35, u + 0.35, v - 0.35, v + 0.35); }); K.props.hedge(tg, X(a + e * 1), Z(Dp * 0.48), X(o - e * 1), Z(Dp * 0.48), 0.9); blk(a + e, o - e, Dp * 0.48 - 0.3, Dp * 0.48 + 0.3); K.props.bench(tg, X((a + o) / 2), Z(Dp * 0.48 - 1.2), fr); });
+        }
+      });
       (TOWN.gaps || []).forEach(G => {                               // 名建築の間の街並み（通りに面した店・ビル・家）
         const low = G[5] !== 'city';
         for (let x = G[1]; x < G[2] - 4;) {
@@ -1762,7 +1834,7 @@
       DIST.forEach(D => { if (D.fill === 'forest') return; for (let x = -D.x1 + 8; x < D.x1 - 8; x += 7.5) [-1, 1].forEach(e => { if (Math.abs(x) > AV + 9 && r() < (D.fill === 'tree' ? 0.12 : 0.34)) { const zz = D.z + e * (ST - 3.2); Pp.car(tg, x, zz, e > 0 ? -PIh : PIh, { col: CC[Math.floor(r() * CC.length)] }); TOWN.blocks.push([x - 2.2, x + 2.2, zz - 0.9, zz + 0.9]); } }); });
     }
     // 木: 並木・社寺の杜・公園・郊外の森
-    const free = (x, zz, m) => !(x > TOWN.homeR[0] - m - 6 && x < TOWN.homeR[1] + m + 6 && zz > TOWN.homeR[2] - m - 2 && zz < TOWN.homeR[3] + m + 6) && !TOWN.lots.some(L => x > L.rect[0] - m && x < L.rect[1] + m && zz > L.rect[2] - m && zz < L.rect[3] + m) && !TOWN.roads.some(R => x > R[0] - 1 && x < R[1] + 1 && zz > R[2] - 1 && zz < R[3] + 1) && !TOWN.blocks.some(B => x > B[0] - 2 && x < B[1] + 2 && zz > B[2] - 2 && zz < B[3] + 2);
+    const free = (x, zz, m) => !(x > TOWN.homeR[0] - m - 6 && x < TOWN.homeR[1] + m + 6 && zz > TOWN.homeR[2] - m - 2 && zz < TOWN.homeR[3] + m + 6) && !TOWN.lots.some(L => x > L.zone[0] - m && x < L.zone[1] + m && zz > L.zone[2] - m && zz < L.zone[3] + m) && !TOWN.roads.some(R => x > R[0] - 1 && x < R[1] + 1 && zz > R[2] - 1 && zz < R[3] + 1) && !TOWN.blocks.some(B => x > B[0] - 2 && x < B[1] + 2 && zz > B[2] - 2 && zz < B[3] + 2);
     for (let zz = z0 - 6; zz > z1 + 6; zz -= 17) [-1, 1].forEach(e => { const x = e * (AV + 2.6); if (free(x, zz, 1)) K.tree(tg, x, 0, zz, 7 + r() * 2, { r: 2.4, seed: Math.round(zz * 3 + e), lite: 1 }); });
     DIST.forEach(D => {
       const n = D.fill === 'forest' ? 90 : D.fill === 'tree' ? 34 : 8;
