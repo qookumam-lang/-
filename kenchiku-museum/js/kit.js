@@ -17,7 +17,7 @@
     marble: [0xe8e2d2, 0.7], trav: [0xe6dfcf, 0.8], ochre: [0xe2cfa6, 0.9], green: [0x39513f, 0.8],
     grass: [0x9db27a, 1], red: [0xc8372d, 0.7], blue: [0x2a5db0, 0.7], yellow: [0xe6c229, 0.7],
     black: [0x26262a, 0.8], verm: [0xa5503a, 0.9], tsuchi: [0xa58f6a, 1], tatami: [0xb9b574, 0.95],
-    shoji: [0xf4eed9, 0.9], pebble: [0x8d9a86, 1], brick: [0xb8876c, 0.95], hsred: [0xc79a82, 0.95],
+    shoji: [0xf4eed9, 0.9], pebble: [0xaab5a3, 1], brick: [0xb8876c, 0.95], hsred: [0xc79a82, 0.95],
     granite: [0xa7a09a, 0.7], leaf: [0x4f7a45, 0.9], shojip: [0xefe8d2, 0.95], oakd: [0x4a3220, 0.6], enamel: [0xf2f1ec, 0.3], chrome: [0xcfd3d6, 0.25, 0.8], rush: [0xc2a56a, 0.9], blackst: [0x2e3236, 0.5, 0.4], verde: [0x5d7a66, 0.6], person: [0xe0503a, 0.7]
   };
   const SEE = { glass: 1, water: 1 };

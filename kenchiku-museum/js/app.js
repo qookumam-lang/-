@@ -113,7 +113,11 @@
       g.traverse(o => { if (!o.isMesh || !o.userData.ctx) return; if (o.parent.userData.isTree) { const tp = o.parent.getWorldPosition(new T.Vector3()); o.userData.near = tp.x >= lim.min.x && tp.x <= lim.max.x && tp.z >= lim.min.z && tp.z <= lim.max.z; return; } ob.setFromObject(o); o.userData.near = ob.min.x >= lim.min.x && ob.max.x <= lim.max.x && ob.min.z >= lim.min.z && ob.max.z <= lim.max.z && ob.max.y <= bb.max.y * 1.15 + 1; if (o.userData.near) full.union(ob); });
       const pd = K.byId[id].plateau;                 // 実在の街並み（PLATEAU）。読めていれば足し、まだなら読んでから作り直す
       if (pd) {
-        if (PL[pd.key]) { const c = PL[pd.key].clone(); c.position.z = pd.z || 0; c.traverse(o => { if (o.isMesh) { o.userData.ctx = 1; o.userData.near = 1; o.castShadow = o.receiveShadow = true; if (o.material.metalness) { o.material.metalness = 0; o.material.roughness = 0.95; } } }); g.add(c); g.updateMatrixWorld(true); g.userData.hasCtx = 1; }
+        if (PL[pd.key]) { const c = PL[pd.key].clone(); c.position.z = pd.z || 0; c.traverse(o => { if (o.isMesh) { o.userData.ctx = 1; o.userData.near = 1; o.castShadow = o.receiveShadow = true; if (o.material.metalness) { o.material.metalness = 0; o.material.roughness = 0.95; } } }); g.add(c); g.updateMatrixWorld(true); g.userData.hasCtx = 1;
+          if (pd.cut) { const v3 = new T.Vector3(), q = pd.cut, inb = () => v3.x > q[0] && v3.x < q[2] && v3.z > q[1] && v3.z < q[3];   // 本体と重なる三角形を外す
+            c.traverse(o => { if (!o.isMesh) return; const ge = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), P = ge.attributes.position, keep = []; const M = new T.Matrix4().copy(g.matrixWorld).invert().multiply(o.matrixWorld);
+              for (let i = 0; i < P.count; i += 3) { let n = 0; for (let k = 0; k < 3; k++) { v3.fromBufferAttribute(P, i + k).applyMatrix4(M); if (inb()) n++; } if (n < 3) keep.push(i, i + 1, i + 2); }
+              if (keep.length < P.count) { ge.setIndex(keep); o.geometry = ge; } }); } }
         else if (PL[pd.key] !== 0) { PL[pd.key] = 0; got('assets/', pd.key + '.js', pd.key).then(d => gltf(d)).then(r => { PL[pd.key] = r.scene; built.delete(id); const L = TOWN.lots && TOWN.lots.find(l => l.id === id); if (S.mode === 'town') { if (L && L.g) { drop(L); } } else if (S.bid === id || S.mode === 'space') show(); }).catch(() => { /* 読めなければ本館だけ */ }); }
       }
       const wide = new T.Box3();
@@ -729,7 +733,7 @@
   const FX = { tod: 0, season: 0 };
   try { const v = JSON.parse(localStorage.getItem('kenchiku-fx') || '{}'); FX.tod = v.tod | 0; FX.season = v.season | 0; } catch (e) { /* 保存なし */ }
   const TOD = [
-    { n: '昼', bg: null, env: 1, sun: 0xfff1dc, si: 5, dir: null, fill: 0.95, fc: 0xdfe7f0, fog: 0xcfd9e0, ex: 0.62, em: 0, glow: 0 },
+    { n: '昼', bg: null, env: 1, sun: 0xfff1dc, si: 5, dir: null, fill: 1.5, fc: 0xdfe7f0, fog: 0xcfd9e0, ex: 0.62, em: 0, glow: 0 },
     { n: '夕', bg: [[0, '#2b3566'], [0.36, '#7a5a86'], [0.47, '#f0935a'], [0.5, '#ffc77a'], [0.53, '#8a6a70'], [1, '#3a3440']], env: 0.42, sun: 0xff8d4a, si: 3.4, dir: [-0.82, 0.2, 0.42], fill: 0.55, fc: 0xc9b6d6, fog: 0xd9a488, ex: 0.66, em: 1.1, glow: 0.55 },
     { n: '夜', bg: [[0, '#050814'], [0.42, '#0e1630'], [0.5, '#1c2744'], [0.54, '#0b0f1a'], [1, '#07090f']], env: 0.07, sun: 0x9fb6ff, si: 0.55, dir: [0.35, 0.8, 0.45], fill: 0.32, fc: 0x6f86c8, fog: 0x0c121f, ex: 0.78, em: 2.2, glow: 1, stars: 1 }
   ];
@@ -1981,7 +1985,8 @@
       // 路肩に停めた車（大通りと各通り）
       const CC = ['white', 'grey', 'black', 'blue', 'red', 'enamel', 'greyd', 'stainless'];
       for (let zz = z0 - 8; zz > z1 + 8; zz -= 7.5) [-1, 1].forEach(e => { if (r() < 0.38 && !DIST.some(D => Math.abs(D.z - zz) < ST + 6)) { const x = e * (AV - 3.2); Pp.car(tg, x, zz, e > 0 ? Math.PI : 0, { col: CC[Math.floor(r() * CC.length)] }); TOWN.blocks.push([x - 0.9, x + 0.9, zz - 2.2, zz + 2.2]); } });
-      DIST.forEach(D => { if (D.fill === 'forest') return; for (let x = -D.x1 + 8; x < D.x1 - 8; x += 7.5) [-1, 1].forEach(e => { if (Math.abs(x) > AV + 9 && r() < (D.fill === 'tree' ? 0.12 : 0.34)) { const zz = D.z + e * (ST - 3.2); Pp.car(tg, x, zz, e > 0 ? -PIh : PIh, { col: CC[Math.floor(r() * CC.length)] }); TOWN.blocks.push([x - 2.2, x + 2.2, zz - 0.9, zz + 0.9]); } }); });
+      DIST.forEach(D => { if (D.fill === 'forest') return; for (let x = -D.x1 + 8; x < D.x1 - 8; x += 7.5) [-1, 1].forEach(e => { if (Math.abs(x) > AV + 9 && r() < (D.fill === 'tree' ? 0.12 : 0.34)) { const zz = D.z + e * (ST - 3.2), col = CC[Math.floor(r() * CC.length)]; if (TOWN.lots.some(L => L.front && Math.abs(L.front[0] - x) < 6.5 && Math.abs(L.front[1] - zz) < 10)) return;   // 名建築の前（到着地点）には停めない
+        Pp.car(tg, x, zz, e > 0 ? -PIh : PIh, { col }); TOWN.blocks.push([x - 2.2, x + 2.2, zz - 0.9, zz + 0.9]); } }); });
     }
     // 木: 並木・社寺の杜・公園・郊外の森
     const free = (x, zz, m) => !(x > TOWN.homeR[0] - m - 6 && x < TOWN.homeR[1] + m + 6 && zz > TOWN.homeR[2] - m - 2 && zz < TOWN.homeR[3] + m + 6) && !TOWN.lots.some(L => x > L.zone[0] - m && x < L.zone[1] + m && zz > L.zone[2] - m && zz < L.zone[3] + m) && !TOWN.roads.some(R => x > R[0] - 1 && x < R[1] + 1 && zz > R[2] - 1 && zz < R[3] + 1) && !TOWN.blocks.some(B => x > B[0] - 2 && x < B[1] + 2 && zz > B[2] - 2 && zz < B[3] + 2);
