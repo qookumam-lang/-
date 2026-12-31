@@ -960,7 +960,10 @@
       const xs = R.map(p2 => p2[0]), zs = R.map(p2 => p2[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), c = R.reduce((a2, p2) => [a2[0] + p2[0] / R.length, a2[1] + p2[1] / R.length], [0, 0]);
       if (PE.on) { /* 建築中は屋根を外す */ }
       else if (P.roof === 1) { slab(R, h + 0.25, 0.2, 'white', 1.06); slab(R, h + 0.3, 0.04, 'grey', 0.96); }
-      else if (P.roof > 1) { slab(R, h + 0.12, 0.06, 'white'); K.roof(q, x1 - x0 + 1.1, z1 - z0 + 1.1, Math.max(0.9, Math.min(x1 - x0, z1 - z0) * 0.24), (x0 + x1) / 2, h + 0.1, (z0 + z1) / 2, P.roof === 2 ? 'kawara' : 'slate', { roof: 0 }); }
+      else if (P.roof > 1) { slab(R, h + 0.12, 0.06, 'white');                // 棟は長い辺の向き。4=寄棟、5=片流れ
+        const rw = x1 - x0 + 1.1, rd = z1 - z0 + 1.1, alongX = rw >= rd, sp = Math.min(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, rm = P.roof === 3 ? 'slate' : P.roof === 5 ? 'roofsteel' : 'kawara';
+        if (P.roof === 5) { const hh = Math.max(0.7, sp * 0.2), a = rw / 2, b2 = rd / 2, me = K.frust(q, [[-a, 0, -b2], [a, 0, -b2], [a, 0, b2], [-a, 0, b2]], alongX ? [[-a, 0.12, -b2], [a, 0.12, -b2], [a, hh, b2], [-a, hh, b2]] : [[-a, 0.12, -b2], [a, hh, -b2], [a, hh, b2], [-a, 0.12, b2]], rm, { roof: 0 }); me.position.set(mx, h + 0.1, mz); }
+        else { const hh = Math.max(0.9, sp * (P.roof === 4 ? 0.2 : 0.24)), hip = P.roof === 4, rl = Math.max(0.5, Math.abs(rw - rd)); K.roof(q, rw, rd, hh, mx, h + 0.1, mz, rm, alongX ? { roof: 0, tw: hip ? rl : rw, td: 0 } : { roof: 0, tw: 0, td: hip ? rl : rd }); } }
       if (st > 1 && P.roof && ri < 4 && !PE.on) { const l2 = new T.PointLight(0xfff1dc, 8, 11, 1.5); l2.position.set(c[0], h - 0.3, c[1]); q.parent.add(l2); }
       if (P.roof && ri < 4 && !PE.on) { const cy = (st > 1 ? hs - 0.1 : h) + 0.02; K.cyl(q, 0.22, 0.05, c[0], cy - 0.05, c[1], 'shojip', { seg: 14 }); const l = new T.PointLight(0xfff1dc, 9, 11, 1.5); l.position.set(c[0], cy - 0.3, c[1]); q.parent.add(l); }
     });
@@ -981,7 +984,7 @@
     else if (kind === 'door') { rr(0, 0, S, S, '#f3f1ea'); rr(32, 14, 40, 78, '#7a4a25'); rr(37, 20, 30, 30, '#8f5a30'); rr(37, 56, 30, 30, '#8f5a30'); circ(64, 54, 4, '#ffd23c'); }
     else if (kind === 'floor') { const C = ['#b78654', '#e6e6e0', '#b9c486', '#b4b6b8'][v]; rr(0, 0, S, S, C); x.strokeStyle = 'rgba(0,0,0,.22)'; x.lineWidth = 2; if (v === 0) for (let k = 0; k < S; k += 17) { x.beginPath(); x.moveTo(0, k); x.lineTo(S, k); x.stroke(); x.beginPath(); x.moveTo((k * 3) % S, k); x.lineTo((k * 3) % S, k + 17); x.stroke(); } if (v === 1) for (let k = 26; k < S; k += 26) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, S); x.moveTo(0, k); x.lineTo(S, k); x.stroke(); } if (v === 2) { x.strokeStyle = '#2f3b22'; x.lineWidth = 6; x.strokeRect(3, 3, S - 6, S / 2 - 4); x.strokeRect(3, S / 2 + 1, S - 6, S / 2 - 4); } }
     else if (kind === 'roof' || kind === 'st') { rr(0, 0, S, S, '#bfe0f5'); rr(0, 84, S, 20, '#8fbf6a'); const two = kind === 'st' && v === 2, top = two ? 34 : 54; rr(26, top, 52, 84 - top, '#f3f1ea'); rr(44, 64, 14, 20, '#7a4a25'); if (two) { rr(32, 40, 12, 10, '#8fd0f5'); rr(60, 40, 12, 10, '#8fd0f5'); }
-      if (kind === 'st' || v === 1) rr(20, top - 8, 64, 8, '#8d9196'); else if (v === 0) { x.setLineDash([6, 5]); x.strokeStyle = '#555'; x.lineWidth = 3; x.strokeRect(22, top - 6, 60, 6); x.setLineDash([]); } else { x.fillStyle = v === 2 ? '#3b4048' : '#5e6a78'; x.beginPath(); x.moveTo(14, top); x.lineTo(52, top - 30); x.lineTo(90, top); x.fill(); } }
+      if (kind === 'st' || v === 1) rr(20, top - 8, 64, 8, '#8d9196'); else if (v === 0) { x.setLineDash([6, 5]); x.strokeStyle = '#555'; x.lineWidth = 3; x.strokeRect(22, top - 6, 60, 6); x.setLineDash([]); } else { x.fillStyle = v === 3 ? '#5e6a78' : v === 5 ? '#7d8690' : '#3b4048'; x.beginPath(); if (v === 4) { x.moveTo(14, top); x.lineTo(36, top - 24); x.lineTo(68, top - 24); x.lineTo(90, top); } else if (v === 5) { x.moveTo(14, top); x.lineTo(14, top - 8); x.lineTo(90, top - 30); x.lineTo(90, top); } else { x.moveTo(14, top); x.lineTo(52, top - 30); x.lineTo(90, top); } x.fill(); } }
     else if (kind === 'del') { rr(0, 0, S, S, '#ffe3e0'); x.strokeStyle = '#e2231a'; x.lineWidth = 12; x.lineCap = 'round'; x.beginPath(); x.moveTo(30, 30); x.lineTo(74, 74); x.moveTo(74, 30); x.lineTo(30, 74); x.stroke(); }
     else if (kind === 'clr') { rr(0, 0, S, S, '#ffe3e0'); rr(32, 36, 40, 50, '#b3372f'); rr(26, 26, 52, 8, '#b3372f'); rr(44, 18, 16, 8, '#b3372f'); [42, 52, 62].forEach(a => rr(a - 2, 44, 4, 34, '#ffe3e0')); }
     else if (kind === 'furn') { rr(0, 0, S, S, '#d9b98a'); const W2 = '#7a4a25';
@@ -1003,7 +1006,7 @@
     ['壁', 'wall', () => [{ n: '壁を引く', ic: ['pen'], m: 'wall' }, 0].concat(['白い壁', '板張り', '黒い板', '煉瓦', '打放し'].map((n, i) => ({ n, ic: ['mat', i], set: ['mat', i] })), [0], [2.4, 2.7, 3.5, 5].map(v => ({ n: '高さ', ic: ['h', v], set: ['h', v] })))],
     ['窓・扉', 'win', () => [{ n: '窓', ic: ['win'], m: 'win', p: 150 }, { n: '扉', ic: ['door'], m: 'door', p: 200 }]],
     ['床', null, () => ['板', 'タイル', '畳', 'コンクリート'].map((n, i) => ({ n, ic: ['floor', i], set: ['floor', i] }))],
-    ['屋根', null, () => [['陸屋根', 1], ['瓦', 2], ['スレート', 3], ['なし', 0]].map(o => ({ n: o[0], ic: ['roof', o[1]], set: ['roof', o[1]] })).concat([0, { n: '平屋', ic: ['st', 1], set: ['st', 1] }, { n: '2階建て', ic: ['st', 2], set: ['st', 2] }])],
+    ['屋根', null, () => [['陸屋根', 1], ['瓦', 2], ['スレート', 3], ['寄棟', 4], ['片流れ', 5], ['なし', 0]].map(o => ({ n: o[0], ic: ['roof', o[1]], set: ['roof', o[1]] })).concat([0, { n: '平屋', ic: ['st', 1], set: ['st', 1] }, { n: '2階建て', ic: ['st', 2], set: ['st', 2] }])],
     ['家具', 'furn', () => Object.keys(FURN).map(k => ({ n: FURN[k][0], ic: ['furn', k], m: 'furn', fk: k, p: FURN[k][1] }))],
     ['消す', 'del', () => [{ n: '押して消す', ic: ['del'], m: 'del' }, { n: '全部消す', ic: ['clr'], act: 'clr' }]],
   ];
