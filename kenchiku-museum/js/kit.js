@@ -57,6 +57,11 @@
     if (tint) { x.globalCompositeOperation = 'multiply'; x.fillStyle = tint; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over'; }
     return true;
   }
+  const LOWMEM = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  // スマホ: 読み込んだ模型の画像を max 以下に縮める（記憶域の節約）
+  K.shrinkTex = (root, max) => { if (!LOWMEM) return; const done = new Set();
+    root.traverse(o => (o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []).forEach(m => { for (const k in m) { const tx = m[k]; if (!tx || !tx.isTexture || !tx.image || done.has(tx.source)) continue; done.add(tx.source);
+      const im = tx.image, mx = Math.max(im.width || 0, im.height || 0); if (mx <= max) continue; const c = document.createElement('canvas'), sc = max / mx; c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); tx.image = c; tx.needsUpdate = true; if (im.close) im.close(); } })); };
   function mkCanvas(w, h, draw) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
@@ -64,6 +69,8 @@
     return c;
   }
   function asTex(src, srgb) {
+    const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+    if (LOWMEM && Math.max(sw, sh) > 512) { const c2 = document.createElement('canvas'); c2.width = sw >> 1; c2.height = sh >> 1; c2.getContext('2d').drawImage(src, 0, 0, c2.width, c2.height); src = c2; }   // スマホ: 素材の画像は半分の大きさで持つ
     const t = src.getContext ? new T.CanvasTexture(src) : new T.Texture(src);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
@@ -449,13 +456,19 @@
   /* 実物をスキャンした鉢植えの3Dモデル（Poly Haven, CC0）。読めなければ下の簡易な形を使う */
   const MODELS = {};
   K.b64 = t => { const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
-  K.script = src => new Promise(res => { const e = document.createElement('script'); e.src = src; e.onload = e.onerror = () => res(); document.head.append(e); });
+  // 素材の束（.js に入れた文字列）は文字として取り込んで読む。script 要素で読むと、中の長い文字列が閉じるまで記憶域に残り続けるため
+  const scriptTag = src => new Promise(res => { const e = document.createElement('script'); e.src = src; e.onload = e.onerror = () => res(); document.head.append(e); });
+  K.script = src => (window.fetch ? fetch(src).then(r => (r.ok ? r.text() : Promise.reject(0))).then(tx => {
+    const m = /^\s*(?:\(window\.__P=window\.__P\|\|\{\}\)\["([^"]+)"\]|window\.(__[A-Z_]+))=/.exec(tx.slice(0, 200)); if (!m) throw 0;
+    let body = tx.slice(m[0].length).trim(); if (body.endsWith(';')) body = body.slice(0, -1);
+    const v = JSON.parse(body); if (m[1]) (window.__P = window.__P || {})[m[1]] = v; else window[m[2]] = v;
+  }) : Promise.reject(0)).catch(() => scriptTag(src));
   K.loadModels = function (base) {
     if (!T.GLTFLoader) return Promise.resolve();
     return K.script(base + 'plants.js').then(() => Promise.all(Object.entries(window.__PLANTS || {}).map(([k, data]) => new Promise(res => {
       try {
         new T.GLTFLoader().parse(K.b64(data), '', g => {
-          const root = g.scene, bb = new T.Box3();
+          const root = g.scene, bb = new T.Box3(); K.shrinkTex(root, 1024);
           root.traverse(o => {
             if (/_ground$/.test(o.name)) o.visible = false;
             if (o.isMesh) { o.material.clippingPlanes = [K.clip]; o.material.side = T.DoubleSide; o.castShadow = o.receiveShadow = true; }
