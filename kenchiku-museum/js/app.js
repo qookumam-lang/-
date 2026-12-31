@@ -1189,7 +1189,7 @@
       if (c.z > c.z1) c.z = c.z0; else if (c.z < c.z0) c.z = c.z1;
       c.g.position.set(c.x, 0, c.z); c.g.visible = Math.abs(c.z - W.z) < 240;
     });
-    if ((TOWN.nt = (TOWN.nt || 0) + dt) > 0.25) { TOWN.nt = 0; nextTarget(); actHud(); if (TOWN.cells) TOWN.cells.forEach(c => { c.visible = Math.hypot(c.userData.cc[0] - W.x, c.userData.cc[1] - W.z) < 340; }); }
+    if ((TOWN.nt = (TOWN.nt || 0) + dt) > 0.25) { TOWN.nt = 0; nextTarget(); actHud(); if (TOWN.cells) TOWN.cells.forEach(c => { c.visible = Math.hypot(c.userData.cc[0] - W.x, c.userData.cc[1] - W.z) < (TOUCH ? 265 : 325); }); }
   }
   const DIST = [
     { n: '住宅街', ids: ['sumiyoshi', 'tounoie', 'schroder', 'masuzawa', 'skyhouse'], fill: 'house' },
@@ -1298,7 +1298,7 @@
       mixer.update(dt); src.updateMatrixWorld(true);
       for (let i = 0; i < bones.length; i++) { const B = bones[i]; wq(B.s, null, q1).multiply(B.C); wq(B.t.parent, grp, q2).invert(); B.t.quaternion.copy(q2.multiply(q1)); }
       if (hipT && hipS) { hipS.getWorldPosition(v1); hipT.position.set(v1.x * ratio * flip, v1.y * ratio, v1.z * ratio * flip); }
-      const fs = -flip, rw = P.runW || 0, jw = (P.jw = (P.jw || 0) + ((P.air ? 1 : 0) - (P.jw || 0)) * Math.min(1, dt * 11));
+      const fs = -flip, rw = P.runW || 0, jw = (P.jw = (P.jw || 0) + ((P.air ? 1 : 0) - (P.jw || 0)) * Math.min(1, dt * 16));
       if (rw > 0.02) {                                                   // 走り: 歩幅を広げ、膝を高く、肘を曲げて腕を振る
         amp('leftUpperLeg', 1 + 0.4 * rw); amp('rightUpperLeg', 1 + 0.4 * rw); amp('leftLowerLeg', 1 + 0.6 * rw); amp('rightLowerLeg', 1 + 0.6 * rw);
         runArms(rw);
@@ -1308,8 +1308,8 @@
       }
       if (jw > 0.02) {                                                   // 跳ぶ: 脚をたたみ、腕を開いて上げる。上りと下りで姿勢を変える
         const up = Math.max(0, Math.min(1, 0.5 + (P.vy || 0) * 0.12)), tk = jw * (0.45 + 0.55 * up);
-        add('leftUpperLeg', AX, fs * 1.25 * tk); add('leftLowerLeg', AX, -fs * 1.55 * tk); add('rightUpperLeg', AX, fs * 0.15 * tk); add('rightLowerLeg', AX, -fs * 0.7 * tk);
-        add('leftUpperArm', AZ, -flip * (0.45 + 0.55 * (1 - up)) * jw); add('rightUpperArm', AZ, flip * (0.45 + 0.55 * (1 - up)) * jw);
+        add('leftUpperLeg', AX, fs * 1.25 * tk); add('leftLowerLeg', AX, -fs * 1.55 * tk); add('rightUpperLeg', AX, fs * 0.6 * tk); add('rightLowerLeg', AX, -fs * 1.1 * tk);
+        add('leftUpperArm', AZ, -flip * (0.8 + 0.2 * (1 - up)) * jw); add('rightUpperArm', AZ, flip * (0.8 + 0.2 * (1 - up)) * jw);
         add('spine', AX, fs * 0.12 * jw); add('leftFoot', AX, -fs * 0.5 * jw); add('rightFoot', AX, -fs * 0.5 * jw);
       }
       if (P.wasAir && !P.air) P.sq = 1; P.wasAir = P.air; P.sq = (P.sq || 0) * Math.exp(-dt * 8);                  // 着地の沈み込み
@@ -1697,17 +1697,28 @@
       }
       // 名建築の周辺環境: 敷地の両脇の帯に、その建物が実際に置かれている場所の要素を建てる（当たり判定つき）
       TOWN.lots.forEach(L => {
-        const pd = L.pad; if (!pd) return;
+        const pd = L.pad; if (!pd || window.__nopre) return;
         const n = L.q.n, sg = n ? -1 : 1, zf = n ? L.rect[3] : L.rect[2], hw = L.w / 2, Dp = L.d, fr = n ? 0 : Math.PI;
         const X = u => L.cx + u, Z = v => zf + sg * v; let sd = L.cx * 13 + 7; const rr = () => { sd = (sd * 16807 + 11) % 2147483647; return (sd % 10000) / 10000; };
         const bx = (w, h, d, u, y, v, m, o) => b(tg, w, h, d, X(u), y, Z(v), m, o), cy = (rad, h, u, y, v, m, o) => K.cyl(tg, rad, h, X(u), y, Z(v), m, o);
         const blk = (u0, u1, v0, v1) => TOWN.blocks.push([Math.min(X(u0), X(u1)), Math.max(X(u0), X(u1)), Math.min(Z(v0), Z(v1)), Math.max(Z(v0), Z(v1))]);
         const tree = (u, v, h, o) => K.tree(tg, X(u), 0, Z(v), h, Object.assign({ lite: 1, seed: Math.round(u * 7 + v * 3 + 50) }, o));
-        const wallU = (u0, u1, v, h, th, m, cap) => { bx(Math.abs(u1 - u0), h, th, (u0 + u1) / 2, 0, v, m); if (cap) bx(Math.abs(u1 - u0) + 0.2, 0.22, th + 0.7, (u0 + u1) / 2, h, v, cap); blk(u0, u1, v - th / 2, v + th / 2); };
-        const wallV = (u, v0, v1, h, th, m, cap) => { bx(th, h, Math.abs(v1 - v0), u, 0, (v0 + v1) / 2, m); if (cap) bx(th + 0.7, 0.22, Math.abs(v1 - v0) + 0.2, u, h, (v0 + v1) / 2, cap); blk(u - th / 2, u + th / 2, v0, v1); };
-        const ring = (h, th, m, cap, gate) => { const o = hw + pd - 0.6; [-1, 1].forEach(e => { wallV(e * o, 1.6, Dp - 0.6, h, th, m, cap); wallU(e * gate, e * o, 1.6, h, th, m, cap); }); wallU(-o, o, Dp - 0.6, h, th, m, cap);
-          const post = (u, v) => bx(0.17, h + 0.12, 0.17, u, 0, v, m), run = (u0, v0, u1, v1) => { const len = Math.hypot(u1 - u0, v1 - v0), nn = Math.max(1, Math.round(len / 1.8)); for (let k = 0; k <= nn; k++) post(u0 + (u1 - u0) * k / nn, v0 + (v1 - v0) * k / nn); bx(Math.abs(u1 - u0) + 0.06, 0.09, Math.abs(v1 - v0) + 0.06, (u0 + u1) / 2, h * 0.55, (v0 + v1) / 2, m); bx(Math.abs(u1 - u0) + 0.06, 0.09, Math.abs(v1 - v0) + 0.06, (u0 + u1) / 2, 0.25, (v0 + v1) / 2, m); };
-          [-1, 1].forEach(e => { run(e * o, 1.6, e * o, Dp - 0.6); run(e * gate, 1.6, e * o, 1.6); }); run(-o, Dp - 0.6, o, Dp - 0.6); };
+        const surf = (me, kind, len, h) => {                             // 板目・石の目地を描いた面（のっぺりした壁を避ける）
+          const SF = (TOWN.sf = TOWN.sf || {}), T0 = kind === 'ishi' ? 2.4 : 1.6;
+          if (!SF[kind]) { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); let q0 = 7; const rn = () => { q0 = (q0 * 16807 + 3) % 2147483647; return (q0 % 1000) / 1000; };
+            if (kind === 'ishi') { x.fillStyle = '#4c4a46'; x.fillRect(0, 0, 256, 256); let y = 0; while (y < 256) { const rh = y > 200 ? 256 - y : 34 + Math.floor(rn() * 30); let xx = -Math.floor(rn() * 40); while (xx < 256) { const rw = 38 + Math.floor(rn() * 52), g2 = 118 + Math.floor(rn() * 46); x.fillStyle = `rgb(${g2 + 6},${g2 + 3},${g2 - 6})`; x.beginPath(); x.roundRect(xx + 2, y + 2, rw - 4, rh - 4, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,.1)'; x.fillRect(xx + 5, y + 4, rw - 12, 3); x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(xx + 5, y + rh - 8, rw - 10, 4); xx += rw; } y += rh; } }
+            else { const dk = kind === 'itad'; x.fillStyle = dk ? '#4d3725' : '#d8b87a'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 8; k++) { const g2 = Math.floor(rn() * 22) - 11; x.fillStyle = dk ? `rgb(${77 + g2},${55 + g2},${37 + g2})` : `rgb(${216 + g2},${184 + g2},${122 + g2})`; x.fillRect(k * 32 + 1, 0, 30, 256); for (let j = 0; j < 5; j++) { x.fillStyle = 'rgba(70,40,10,.13)'; x.fillRect(k * 32 + 4 + Math.floor(rn() * 24), 0, 1, 256); } x.fillStyle = dk ? '#231509' : '#7d5f33'; x.fillRect(k * 32, 0, 2, 256); } }
+            const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; SF[kind] = t; }
+          const ru = Math.max(1, Math.round(len / T0)), rv = kind === 'ishi' ? Math.max(1, Math.round(h / T0 * 2) / 2) : 1, key = kind + ru + '_' + rv;
+          if (!SF[key]) { const t = SF[kind].clone(); t.needsUpdate = true; t.repeat.set(ru, rv); SF[key] = new T.MeshStandardMaterial({ map: t, roughness: 0.95 }); }
+          me.material = SF[key]; return me; };
+        const stoneW = (u0, v0, u1, v1, h) => { const hz = Math.abs(v1 - v0) > Math.abs(u1 - u0), len = hz ? Math.abs(v1 - v0) : Math.abs(u1 - u0); surf(bx(hz ? 0.5 : len, h, hz ? len : 0.5, (u0 + u1) / 2, 0, (v0 + v1) / 2, 'stone'), 'ishi', len, h); bx(hz ? 0.6 : len + 0.06, 0.08, hz ? len + 0.06 : 0.6, (u0 + u1) / 2, h, (v0 + v1) / 2, 'granite'); };
+        const wallU = (u0, u1, v, h, th, m, cap) => { const me = bx(Math.abs(u1 - u0), h, th, (u0 + u1) / 2, 0, v, m); if (TXW) surf(me, TXW, Math.abs(u1 - u0), h); if (cap) bx(Math.abs(u1 - u0) + 0.2, 0.22, th + 0.7, (u0 + u1) / 2, h, v, cap); blk(u0, u1, v - th / 2, v + th / 2); };
+        const wallV = (u, v0, v1, h, th, m, cap) => { const me = bx(th, h, Math.abs(v1 - v0), u, 0, (v0 + v1) / 2, m); if (TXW) surf(me, TXW, Math.abs(v1 - v0), h); if (cap) bx(th + 0.7, 0.22, Math.abs(v1 - v0) + 0.2, u, h, (v0 + v1) / 2, cap); blk(u - th / 2, u + th / 2, v0, v1); };
+        let TXW = '';
+        const ring = (h, th, m, cap, gate) => { TXW = m === 'hinoki' ? 'ita' : 'itad'; const o = hw + pd - 0.6; [-1, 1].forEach(e => { wallV(e * o, 1.6, Dp - 0.6, h, th, m, cap); wallU(e * gate, e * o, 1.6, h, th, m, cap); }); wallU(-o, o, Dp - 0.6, h, th, m, cap);
+          const post = (u, v) => bx(0.17, h + 0.12, 0.17, u, 0, v, m === 'hinoki' ? 'wood' : m), run = (u0, v0, u1, v1) => { const len = Math.hypot(u1 - u0, v1 - v0), nn = Math.max(1, Math.round(len / 1.8)); for (let k = 0; k <= nn; k++) post(u0 + (u1 - u0) * k / nn, v0 + (v1 - v0) * k / nn); bx(Math.abs(u1 - u0) + 0.06, 0.09, Math.abs(v1 - v0) + 0.06, (u0 + u1) / 2, h * 0.55, (v0 + v1) / 2, m); bx(Math.abs(u1 - u0) + 0.06, 0.09, Math.abs(v1 - v0) + 0.06, (u0 + u1) / 2, 0.25, (v0 + v1) / 2, m); };
+          TXW = ''; [-1, 1].forEach(e => { run(e * o, 1.6, e * o, Dp - 0.6); run(e * gate, 1.6, e * o, 1.6); }); run(-o, Dp - 0.6, o, Dp - 0.6); };
         const ground = kind => [-1, 1].forEach(e => strip(pd, Dp, kind, X(e * (hw + pd / 2)), (L.rect[2] + L.rect[3]) / 2, -0.061));
         const gate = (u, v, w, m, shin) => { [-1, 1].forEach(e => { cy(0.2, 4.3, u + e * w / 2, 0, v, m, { seg: 12 }); blk(u + e * w / 2 - 0.25, u + e * w / 2 + 0.25, v - 0.25, v + 0.25); }); bx(w + 1.7, 0.3, 0.3, u, 4.3, v, m); bx(w + (shin ? 0 : 0.9), 0.2, 0.14, u, 3.4, v, m); };
         const hut = (u, v, w, d, h, m, rm) => { bx(w, h, d, u, 0.5, v, m); [-1, 1].forEach(e => [-1, 1].forEach(f => bx(0.14, 0.5, 0.14, u + e * (w / 2 - 0.1), 0, v + f * (d / 2 - 0.1), m))); K.roof(tg, w + 1.2, d + 1.6, h * 0.55, X(u), h + 0.5, Z(v), rm, { roof: 0 }); blk(u - w / 2, u + w / 2, v - d / 2, v + d / 2); };
@@ -1750,7 +1761,7 @@
             for (let k = 0; k < 3; k++) { const u = a + (o - a) * (0.25 + k * 0.25), v = Dp * (0.2 + 0.3 * k) + rr() * 2, nn = 1 + Math.floor(rr() * 3); for (let j = 0; j < nn; j++) cy(0.85, 0.75, u + (rr() - 0.5) * 0.12, j * 0.76, v, 'marble', { seg: 20 }); blk(u - 0.9, u + 0.9, v - 0.9, v + 0.9); }
             const cu = a + (o - a) * 0.6, cv = Dp * 0.72; for (let j = 0; j < 7 - (e > 0 ? 3 : 0); j++) cy(0.8 - j * 0.012, 0.9, cu, j * 0.9, cv, 'marble', { seg: 20 }); blk(cu - 0.9, cu + 0.9, cv - 0.9, cv + 0.9);
             [[0.3, 0.12, 4.5, 0], [0.75, 0.45, 5, 0], [0.4, 0.9, 9, 1]].forEach(q2 => { const u = a + (o - a) * q2[0], v = 2 + (Dp - 4) * q2[1]; tree(u, v, q2[2], q2[3] ? { kind: 'conifer', r: 0.9 } : { r: 2.2 }); blk(u - 0.3, u + 0.3, v - 0.3, v + 0.3); });
-            K.props.stonewall(tg, X(o - e * 0.4), Z(2), X(o - e * 0.4), Z(Dp - 1), 0.9); blk(o - e * 0.4 - 0.3, o - e * 0.4 + 0.3, 2, Dp - 1);
+            stoneW(o - e * 0.4, 2, o - e * 0.4, Dp - 1, 0.9); blk(o - e * 0.4 - 0.3, o - e * 0.4 + 0.3, 2, Dp - 1);
           });
         } else if (id === 'pantheon' || id === 'nakagin') {              // ロトンダ広場を囲むローマの建物と噴水 ／ 隣に建て込むオフィスビル
           ground(id === 'pantheon' ? 'paving' : 'asphalt');
@@ -1778,7 +1789,7 @@
             K.props.fence(tg, X(a + e * 0.5), Z(1.4), X(o - e * 0.5), Z(1.4), { m: 'dsteel' }); blk(a, o, 1.2, 1.6); });
         } else if (id === 'yoyogi') {                                    // 石垣で囲んだ広場、ケヤキ、旗のポール
           ground('paving');
-          sides((e, a, o) => { K.props.stonewall(tg, X(o - e * 0.5), Z(2), X(o - e * 0.5), Z(Dp - 2), 1.6); blk(o - e * 0.8, o - e * 0.2, 2, Dp - 2); K.props.stonewall(tg, X(a + e * 3), Z(2), X(o - e * 0.5), Z(2), 1.2); blk(a + e * 3, o, 1.7, 2.3);
+          sides((e, a, o) => { stoneW(o - e * 0.5, 2, o - e * 0.5, Dp - 2, 1.6); blk(o - e * 0.8, o - e * 0.2, 2, Dp - 2); stoneW(a + e * 3, 2, o - e * 0.5, 2, 1.2); blk(a + e * 3, o, 1.7, 2.3);
             for (let k = 0; k < 4; k++) { const u = (a + o) / 2 + (k % 2 ? 2.6 : -2.6), v = 8 + k * (Dp - 16) / 3; tree(u, v, 12 + rr() * 3, { r: 4.2 }); blk(u - 0.4, u + 0.4, v - 0.4, v + 0.4); }
             for (let k = 0; k < 3; k++) { const u = a + e * (1.2 + k * 0.9); cy(0.07, 9, u, 0, 3.4, 'stainless', { seg: 8 }); cy(0.12, 0.12, u, 9, 3.4, 'gold', { seg: 8 }); bx(1.3, 0.8, 0.02, u + 0.72, 7.9, 3.4, ['white', 'blue', 'red'][k]); blk(u - 0.15, u + 0.15, 3.25, 3.55); } });
         } else if (id === 'cathedral') {                                 // ルルドの洞窟を模した岩屋、植込み、駐車の車
@@ -2065,9 +2076,9 @@
     TOWN.lots.forEach(l => {
       const d = lotDist(l);
       if (d < nd) { nd = d; near = l; }
-      if (!l.g) { if (d < 210 && d < wd) { wd = d; want = l; } return; }
-      if (d > 360) { drop(l); return; }
-      l.g.visible = d < 250;
+      if (!l.g) { if (d < (TOUCH ? 165 : 210) && d < wd) { wd = d; want = l; } return; }
+      if (d > (TOUCH ? 300 : 360)) { drop(l); return; }
+      l.g.visible = d < (TOUCH ? 190 : 250);   // 霧の向こうの建物は描かない
       const on = l === L || d < 6;
       l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; });
     });
@@ -2110,7 +2121,7 @@
     if (fp) cam.position.set(W.x, hy + 0.02, W.z); else cam.position.set(W.x + ex * TP.d, Math.max(W.y + 0.3, hy + ey * TP.d), W.z + ez * TP.d);
     cam.rotation.set(-TP.pitch, TP.yaw, 0);
     cam.near = fp ? 0.05 : 0.15; cam.far = 700;
-    scene.fog.near = 90; scene.fog.far = 250;
+    scene.fog.near = TOUCH ? 70 : 90; scene.fog.far = TOUCH ? 190 : 250;   // スマホは霧を少し手前にして、描く街区を減らす
     sun.position.set(W.x, W.y, W.z).addScaledVector(SUN, 160);
     sun.target.position.set(W.x, W.y, W.z);
     const sc = sun.shadow.camera;
