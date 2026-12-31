@@ -918,7 +918,8 @@
   if (!TOWN.plan) TOWN.plan = { on: 0, walls: [], ops: [], rooms: [], h: 2.7, mat: 0, floor: 0, roof: 1, n: 0 };
   const PE = { mode: 'wall', chain: null, hist: [] };
   // 家具: 実物の寸法（幅×奥行 m）。図面で置き、もう一度押すと90°回る
-  const FURN = { bed: ['ベッド', 600, 1.0, 2.0], sofa: ['ソファ', 500, 1.8, 0.85], table: ['食卓と椅子', 700, 1.4, 0.8], kitchen: ['台所', 1500, 2.4, 0.65], shelf: ['本棚', 400, 0.9, 0.3], desk: ['机と椅子', 450, 1.2, 0.6], tv: ['テレビ台', 800, 1.5, 0.4], bath: ['浴槽', 1200, 1.6, 0.8], toilet: ['便器', 600, 0.4, 0.7], plant: ['観葉植物', 200, 0.4, 0.4], lamp: ['床置きの灯り', 300, 0.3, 0.3], stairs: ['階段', 1800, 1.0, 3.6] };
+  const FURN = { bed: ['ベッド', 600, 1.0, 2.0], sofa: ['ソファ', 500, 1.8, 0.85], table: ['食卓と椅子', 700, 1.4, 0.8], kitchen: ['台所', 1500, 2.4, 0.65], shelf: ['本棚', 400, 0.9, 0.3], desk: ['机と椅子', 450, 1.2, 0.6], tv: ['テレビ台', 800, 1.5, 0.4], bath: ['浴槽', 1200, 1.6, 0.8], toilet: ['便器', 600, 0.4, 0.7], plant: ['観葉植物', 200, 0.4, 0.4], lamp: ['床置きの灯り', 300, 0.3, 0.3], stairs: ['階段', 1800, 1.0, 3.6], stairsU: ['折り返し階段', 2400, 2.0, 2.7] };
+  const isSt = k => k === 'stairs' || k === 'stairsU';
   function furnish(g, f, H, y0) {
     const q = new T.Group(), b = K.box, cyl = K.cyl, F = FURN[f.k], w = F[2], d = F[3]; q.position.set(f.x, y0 || 0.16, f.z); q.rotation.y = -f.r * Math.PI / 2; g.add(q);
     if (f.k === 'stairs') {                                   // 直階段: 下が -z、上が +z。踏面と側桁と手すり
@@ -926,6 +927,15 @@
       for (let i = 0; i < n; i++) b(q, w - 0.06, 0.04, run + 0.02, 0, (i + 1) * rise - 0.2, -d / 2 + (i + 0.5) * run, 'oak');
       const ang = Math.atan2(H, d), len = Math.hypot(H, d);
       [-1, 1].forEach(e => { b(q, 0.04, 0.26, len, e * (w / 2 - 0.02), H / 2 - 0.33, 0, 'white', { rx: -ang }); b(q, 0.04, 0.04, len, e * (w / 2 - 0.02), H / 2 + 0.72, 0, 'oakd', { rx: -ang }); for (let i = 1; i < n; i += 3) b(q, 0.025, 0.86, 0.025, e * (w / 2 - 0.02), (i + 0.5) * rise - 0.16, -d / 2 + (i + 0.5) * run, 'dsteel'); });
+    }
+    else if (f.k === 'stairsU') {                             // 折り返し階段: 左（-x）を奥（+z）へ上がり、踊り場で折り返して右（+x）を手前へ上がる
+      const RUN = 1.7, z0 = -d / 2, zl = z0 + RUN, Hh = H / 2, n = Math.ceil(Hh / 0.19), rise = Hh / n, run = RUN / n, ang = Math.atan2(Hh, RUN), len = Math.hypot(Hh, RUN), zm = z0 + RUN / 2;
+      for (let i = 0; i < n; i++) { b(q, 0.94, 0.04, run + 0.02, -0.5, (i + 1) * rise - 0.2, z0 + (i + 0.5) * run, 'oak'); b(q, 0.94, 0.04, run + 0.02, 0.5, Hh + (i + 1) * rise - 0.2, zl - (i + 0.5) * run, 'oak'); }
+      b(q, 1.98, 0.05, d - RUN, 0, Hh - 0.21, zl + (d - RUN) / 2, 'oak'); [[-0.93, d / 2 - 0.07], [0.93, d / 2 - 0.07], [0, d / 2 - 0.07], [0, zl + 0.05]].forEach(pp => b(q, 0.07, Hh - 0.2, 0.07, pp[0], 0, pp[1], 'white'));
+      [-0.98, -0.02].forEach(x => b(q, 0.04, 0.26, len, x, Hh / 2 - 0.33, zm, 'white', { rx: -ang })); [0.02, 0.98].forEach(x => b(q, 0.04, 0.26, len, x, Hh * 1.5 - 0.33, zm, 'white', { rx: ang }));
+      b(q, 0.04, 0.04, len, -0.98, Hh / 2 + 0.72, zm, 'oakd', { rx: -ang }); b(q, 0.04, 0.04, len, 0.98, Hh * 1.5 + 0.72, zm, 'oakd', { rx: ang }); b(q, 0.04, 0.04, len, 0, Hh + 0.72 - Hh / 2 + 0.0, zm, 'oakd', { rx: -ang });
+      for (let i = 1; i < n; i += 2) { b(q, 0.025, 0.86, 0.025, -0.98, (i + 0.5) * rise - 0.16, z0 + (i + 0.5) * run, 'dsteel'); b(q, 0.025, 0.86, 0.025, 0.98, Hh + (i + 0.5) * rise - 0.16, zl - (i + 0.5) * run, 'dsteel'); }
+      b(q, 2.0, 0.04, 0.04, 0, Hh + 0.72, d / 2 - 0.02, 'oakd'); [-0.98, 0.98].forEach(x => { b(q, 0.04, 0.04, d - RUN, x, Hh + 0.72, zl + (d - RUN) / 2, 'oakd'); b(q, 0.025, 0.9, 0.025, x, Hh - 0.16, d / 2 - 0.03, 'dsteel'); });
     }
     else if (f.k === 'bed') { b(q, w, 0.28, d, 0, 0, 0, 'oakd'); b(q, w - 0.06, 0.2, d - 0.1, 0, 0.28, 0, 'white'); b(q, w, 0.75, 0.06, 0, 0, -d / 2 + 0.03, 'oakd'); b(q, 0.6, 0.1, 0.38, 0, 0.48, -d / 2 + 0.35, 'enamel'); b(q, w - 0.04, 0.06, d * 0.6, 0, 0.47, d * 0.17, 'blue'); }
     else if (f.k === 'sofa') { b(q, w, 0.4, d, 0, 0, 0, 'greyd'); b(q, w, 0.45, 0.2, 0, 0.4, -d / 2 + 0.1, 'greyd'); [-1, 1].forEach(e => b(q, 0.18, 0.22, d, e * (w / 2 - 0.09), 0.4, 0, 'greyd')); [-0.4, 0.4].forEach(x => b(q, 0.7, 0.1, d - 0.3, x, 0.4, 0.08, 'grey')); }
@@ -942,7 +952,7 @@
   const planCost = P => Math.round((P.furn || []).reduce((s2, f) => s2 + FURN[f.k][1], 0) + P.walls.reduce((s2, w) => { const e2 = (u, v) => u[0] === v[0] && u[1] === v[1], rs = w.f ? [] : P.rooms.filter(R => R.some((u, i2) => { const v = R[(i2 + 1) % R.length]; return (e2(u, w.a) && e2(v, w.b)) || (e2(u, w.b) && e2(v, w.a)); })), one = rs.length && rs.every(R => (P.lo || []).includes(R.map(q2 => q2.join(',')).join(';'))); return s2 + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * P.h * (one ? 1 : P.st || 1) * 25; }, 0) + P.ops.reduce((s2, o) => s2 + (o.k === 'win' ? 150 : 200), 0) + P.rooms.reduce((s2, R) => s2 + polyA(R) * (P.roof ? 70 : 30), 0));
   function homeY(x, z, y) {                                  // 描いた家の床の高さ: 階段は坂、2階は床
     if (!TOWN.plan || !TOWN.plan.on || !TOWN.h2) return 0;
-    for (const S2 of TOWN.stairs || []) { const ax = x - S2.x, az = z - S2.z, t = (ax * S2.dx + az * S2.dz) / S2.L + 0.5, e = Math.abs(-ax * S2.dz + az * S2.dx); if (e < S2.W / 2 + 0.1 && t > -0.03 && t < 1.03) return Math.max(0, Math.min(1, t)) * TOWN.h2; }
+    for (const S2 of TOWN.stairs || []) { const ax = x - S2.x, az = z - S2.z, t = (ax * S2.dx + az * S2.dz) / S2.L + 0.5, e = Math.abs(-ax * S2.dz + az * S2.dx); if (e < S2.W / 2 + 0.1 && t > -0.03 && t < 1.03) { if (!S2.u) return Math.max(0, Math.min(1, t)) * TOWN.h2; const xl = ax * S2.dz - az * S2.dx, zl = (t - 0.5) * S2.L, zt = -S2.L / 2 + 1.7, k = Math.max(0, Math.min(1, (zl + S2.L / 2) / 1.7)); return zl > zt ? TOWN.h2 / 2 : xl < 0 ? k * TOWN.h2 / 2 : (2 - k) * TOWN.h2 / 2; } }
     return y > TOWN.h2 - 1.1 && TOWN.roomsAll && TOWN.roomsAll.some(R => inPoly(x, z, R)) ? TOWN.h2 : 0;
   }
   function buildPlan(q, cx, cz) {
@@ -964,9 +974,9 @@
       piece(s0, L + TH / 2, yb, hw, wm); solid(s0, L);
     });
     const slab = (R, y, th, m, grow, holes) => { const sh = new T.Shape(); R.forEach((p2, i) => (i ? sh.lineTo(p2[0], p2[1]) : sh.moveTo(p2[0], p2[1])));
-      (holes || []).forEach(S2 => { const hp = new T.Path(), c = (t, e) => [S2.lx + S2.dx * (t - 0.5) * S2.L - S2.dz * e * (S2.W / 2 + 0.05), S2.lz + S2.dz * (t - 0.5) * S2.L + S2.dx * e * (S2.W / 2 + 0.05)]; [c(0.12, -1), c(1.02, -1), c(1.02, 1), c(0.12, 1)].forEach((p2, i) => (i ? hp.lineTo(p2[0], p2[1]) : hp.moveTo(p2[0], p2[1]))); sh.holes.push(hp); }); const geo = new T.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }); geo.rotateX(Math.PI / 2); const me = new T.Mesh(geo, matOf(m)); me.position.y = y; me.castShadow = me.receiveShadow = true; if (grow) { const c = R.reduce((a2, p2) => [a2[0] + p2[0] / R.length, a2[1] + p2[1] / R.length], [0, 0]); me.scale.set(grow, 1, grow); me.position.x = c[0] * (1 - grow); me.position.z = c[1] * (1 - grow); } q.add(me); };
+      (holes || []).forEach(S2 => { const hp = new T.Path(), c = (t, e) => [S2.lx + S2.dx * (t - 0.5) * S2.L - S2.dz * e * (S2.W / 2 + 0.05), S2.lz + S2.dz * (t - 0.5) * S2.L + S2.dx * e * (S2.W / 2 + 0.05)]; [c(S2.u ? 0 : 0.12, -1), c(S2.u ? 1 : 1.02, -1), c(S2.u ? 1 : 1.02, 1), c(S2.u ? 0 : 0.12, 1)].forEach((p2, i) => (i ? hp.lineTo(p2[0], p2[1]) : hp.moveTo(p2[0], p2[1]))); sh.holes.push(hp); }); const geo = new T.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false }); geo.rotateX(Math.PI / 2); const me = new T.Mesh(geo, matOf(m)); me.position.y = y; me.castShadow = me.receiveShadow = true; if (grow) { const c = R.reduce((a2, p2) => [a2[0] + p2[0] / R.length, a2[1] + p2[1] / R.length], [0, 0]); me.scale.set(grow, 1, grow); me.position.x = c[0] * (1 - grow); me.position.z = c[1] * (1 - grow); } q.add(me); };
     const Y2 = hs + 0.12, stairs = [];
-    (P.furn || []).forEach(f => { if (f.k !== 'stairs') return; const ry = -f.r * Math.PI / 2, dx = Math.sin(ry), dz = Math.cos(ry); stairs.push({ x: cx + f.x, z: cz + f.z, lx: f.x, lz: f.z, dx, dz, L: 3.6, W: 1.0, H: Y2 - 0.16 }); });
+    (P.furn || []).forEach(f => { if (!isSt(f.k)) return; const ry = -f.r * Math.PI / 2, dx = Math.sin(ry), dz = Math.cos(ry), u = f.k === 'stairsU' ? 1 : 0; stairs.push({ x: cx + f.x, z: cz + f.z, lx: f.x, lz: f.z, dx, dz, L: u ? 2.7 : 3.6, W: u ? 2.0 : 1.0, H: Y2 - 0.16, u }); });
     TOWN.stairs = stairs; TOWN.h2 = st > 1 ? Y2 : 0;
     P.rooms.forEach((R, ri) => {
       const lo = isLo(R), hR = lo ? hs : h; slab(R, 0.16, 0.14, FM); if (st > 1 && !lo && (!PE.on || PE.fl)) slab(R, Y2, 0.14, FM, 0, stairs.filter(S2 => inPoly(S2.lx, S2.lz, R)));
@@ -989,8 +999,14 @@
       if (st > 1 && !lo && P.roof && ri < 4 && !PE.on) { const l2 = new T.PointLight(0xfff1dc, 8, 11, 1.5); l2.position.set(c[0], h - 0.3, c[1]); q.parent.add(l2); }
       if (P.roof && ri < 4 && !PE.on) { const cy = (st > 1 ? hs - 0.1 : h) + 0.02; K.cyl(q, 0.22, 0.05, c[0], cy - 0.05, c[1], 'shojip', { seg: 14 }); const l = new T.PointLight(0xfff1dc, 9, 11, 1.5); l.position.set(c[0], cy - 0.3, c[1]); q.parent.add(l); }
     });
-    (P.furn || []).forEach(f => { if (f.f && (st < 2 || (PE.on && !PE.fl))) return; furnish(q, f, Y2 - 0.16, f.f ? Y2 : 0.16); if (f.k === 'stairs') return; const fl2 = f.f ? 2 : 1; const F = FURN[f.k], w2 = (f.r % 2 ? F[3] : F[2]) / 2, d2 = (f.r % 2 ? F[2] : F[3]) / 2; if (F[2] * F[3] > 0.5) segs.push([cx + f.x - w2 + 0.3, cz + f.z, cx + f.x + w2 - 0.3, cz + f.z, fl2], [cx + f.x, cz + f.z - d2 + 0.3, cx + f.x, cz + f.z + d2 - 0.3, fl2]); });
-    stairs.forEach(S2 => { const c = (t, e) => [S2.x + S2.dx * (t - 0.5) * S2.L - S2.dz * e * S2.W / 2, S2.z + S2.dz * (t - 0.5) * S2.L + S2.dx * e * S2.W / 2]; if (!PE.on && st > 1) { const ry = Math.atan2(S2.dx, S2.dz), L2 = S2.L * 0.9, mt = 0.57 - 0.5, rail = (lx, lz, len, r) => { K.box(q, 0.04, 0.04, len, lx, Y2 + 0.95, lz, 'oakd', { ry: r }); K.box(q, 0.02, 0.02, len, lx, Y2 + 0.5, lz, 'dsteel', { ry: r }); for (let k = 0; k <= Math.ceil(len / 0.9); k++) { const u = (k / Math.ceil(len / 0.9) - 0.5) * (len - 0.04); K.box(q, 0.03, 0.95, 0.03, lx + Math.sin(r) * u, Y2 + 0.475, lz + Math.cos(r) * u, 'dsteel'); } };
+    (P.furn || []).forEach(f => { if (f.f && (st < 2 || (PE.on && !PE.fl))) return; furnish(q, f, Y2 - 0.16, f.f ? Y2 : 0.16); if (isSt(f.k)) return; const fl2 = f.f ? 2 : 1; const F = FURN[f.k], w2 = (f.r % 2 ? F[3] : F[2]) / 2, d2 = (f.r % 2 ? F[2] : F[3]) / 2; if (F[2] * F[3] > 0.5) segs.push([cx + f.x - w2 + 0.3, cz + f.z, cx + f.x + w2 - 0.3, cz + f.z, fl2], [cx + f.x, cz + f.z - d2 + 0.3, cx + f.x, cz + f.z + d2 - 0.3, fl2]); });
+    stairs.forEach(S2 => { const c = (t, e) => [S2.x + S2.dx * (t - 0.5) * S2.L - S2.dz * e * S2.W / 2, S2.z + S2.dz * (t - 0.5) * S2.L + S2.dx * e * S2.W / 2];
+      if (S2.u) {                                              // 折り返し階段: 外周は閉じ、上り口（1階・左半分）と下り口（2階・右半分）だけ開ける
+        const cl = (t, e) => [S2.lx + S2.dx * (t - 0.5) * S2.L - S2.dz * e * S2.W / 2, S2.lz + S2.dz * (t - 0.5) * S2.L + S2.dx * e * S2.W / 2], ry = Math.atan2(S2.dx, S2.dz), tD = 1.7 / S2.L;
+        if (!PE.on && st > 1) { const rail = (pc, len, r) => { K.box(q, 0.04, 0.04, len, pc[0], Y2 + 0.95, pc[1], 'oakd', { ry: r }); K.box(q, 0.02, 0.02, len, pc[0], Y2 + 0.5, pc[1], 'dsteel', { ry: r }); const nn = Math.ceil(len / 0.9); for (let k = 0; k <= nn; k++) { const u = (k / nn - 0.5) * (len - 0.04); K.box(q, 0.03, 0.95, 0.03, pc[0] + Math.sin(r) * u, Y2 + 0.475, pc[1] + Math.cos(r) * u, 'dsteel'); } };
+          [-1.07, 1.07].forEach(e => rail(cl(0.5, e), S2.L, ry)); rail(cl(1.02, 0), S2.W + 0.14, ry + Math.PI / 2); rail(cl(0, 0.5), S2.W / 2, ry + Math.PI / 2); }
+        [-1, 1].forEach(e => segs.push([...c(0, e), ...c(1, e)])); segs.push([...c(1, -1), ...c(1, 1)], [...c(0, 0), ...c(tD, 0)], [...c(0, -1), ...c(0, 0), 1], [...c(0, 0), ...c(0, 1), 2]); return; }
+      if (!PE.on && st > 1) { const ry = Math.atan2(S2.dx, S2.dz), L2 = S2.L * 0.9, mt = 0.57 - 0.5, rail = (lx, lz, len, r) => { K.box(q, 0.04, 0.04, len, lx, Y2 + 0.95, lz, 'oakd', { ry: r }); K.box(q, 0.02, 0.02, len, lx, Y2 + 0.5, lz, 'dsteel', { ry: r }); for (let k = 0; k <= Math.ceil(len / 0.9); k++) { const u = (k / Math.ceil(len / 0.9) - 0.5) * (len - 0.04); K.box(q, 0.03, 0.95, 0.03, lx + Math.sin(r) * u, Y2 + 0.475, lz + Math.cos(r) * u, 'dsteel'); } };
       [-1, 1].forEach(e => rail(S2.lx + S2.dx * mt * S2.L - S2.dz * e * (S2.W / 2 + 0.07), S2.lz + S2.dz * mt * S2.L + S2.dx * e * (S2.W / 2 + 0.07), L2, ry));
       rail(S2.lx + S2.dx * (0.12 - 0.5) * S2.L, S2.lz + S2.dz * (0.12 - 0.5) * S2.L, S2.W + 0.14, ry + Math.PI / 2); segs.push([...c(0.12, -1), ...c(0.12, 1), 2]); } [-1, 1].forEach(e => segs.push([...c(0, e), ...c(1, e)])); segs.push([...c(1, -1), ...c(1, 1), 1]); });   // 階段の横からは入れない。上の端は1階側からは壁
     TOWN.segs = segs; TOWN.roomsAll = P.rooms.filter(R => !isLo(R)).map(R => R.map(p2 => [cx + p2[0], cz + p2[1]])); TOWN.roomsW = P.roof && !PE.on ? P.rooms.map(R => R.map(p2 => [cx + p2[0], cz + p2[1]])) : null;
@@ -1020,6 +1036,7 @@
       else if (v === 'bath') { rr(14, 30, 76, 44, '#fff'); x.fillStyle = '#7cc7ee'; x.beginPath(); x.roundRect(22, 37, 60, 30, 12); x.fill(); }
       else if (v === 'toilet') { rr(38, 16, 28, 16, '#fff'); x.fillStyle = '#fff'; x.beginPath(); x.ellipse(52, 56, 16, 24, 0, 0, 7); x.fill(); x.fillStyle = '#cfd6df'; x.beginPath(); x.ellipse(52, 58, 9, 15, 0, 0, 7); x.fill(); }
       else if (v === 'plant') { circ(52, 52, 26, '#2f7d3a'); circ(42, 44, 12, '#49a356'); circ(62, 58, 11, '#49a356'); circ(52, 52, 7, '#fff'); }
+      else if (v === 'stairsU') { rr(20, 14, 64, 76, '#c99a5e'); rr(20, 14, 64, 22, '#b98a4e'); rr(50, 36, 4, 54, '#7a4a25'); for (let k = 0; k < 6; k++) { rr(20, 36 + k * 9, 30, 2, '#7a4a25'); rr(54, 36 + k * 9, 30, 2, '#7a4a25'); } x.fillStyle = '#1a1f2b'; x.beginPath(); x.moveTo(35, 44); x.lineTo(43, 58); x.lineTo(27, 58); x.fill(); x.beginPath(); x.moveTo(69, 82); x.lineTo(77, 68); x.lineTo(61, 68); x.fill(); }
       else if (v === 'stairs') { rr(34, 8, 36, 88, '#c99a5e'); for (let k = 0; k < 9; k++) rr(34, 8 + k * 9.8, 36, 2, '#7a4a25'); x.fillStyle = '#1a1f2b'; x.beginPath(); x.moveTo(52, 20); x.lineTo(62, 36); x.lineTo(42, 36); x.fill(); }
       else if (v === 'lamp') { circ(52, 52, 34, 'rgba(255,220,120,.55)'); circ(52, 52, 18, '#ffe9a8'); circ(52, 52, 6, '#222'); } }
     return c;
@@ -1078,7 +1095,7 @@
     const nf = () => { let bi = -1, bd = 0.8; (P.furn || []).forEach((f, i) => { if ((f.f || 0) !== FL) return; const d = Math.hypot(f.x - mx, f.z - mz); if (d < bd) { bd = d; bi = i; } }); return bi; };
     PE.hist.push(prev); if (PE.hist.length > 40) PE.hist.shift();
     let changed = true;
-    if (PE.mode === 'furn') { const i = nf(); if (i >= 0) P.furn[i].r = (P.furn[i].r + 1) % 4; else if (FL && PE.fk === 'stairs') { toast('階段は1階に置きます'); changed = false; } else if (FL && !P.rooms.some(R => inPoly(mx, mz, R) && !(P.lo || []).includes(R.map(q2 => q2.join(',')).join(';')))) { toast('2階の床の上に置きます'); changed = false; } else { P.furn.push(FL ? { k: PE.fk, x: Math.round(mx * 4) / 4, z: Math.round(mz * 4) / 4, r: 0, f: 1 } : { k: PE.fk, x: Math.round(mx * 4) / 4, z: Math.round(mz * 4) / 4, r: 0 }); if (PE.fk === 'stairs' && (P.st || 1) < 2) { P.st = 2; toast('階段を置いたので2階建てにしました'); } } }
+    if (PE.mode === 'furn') { const i = nf(); if (i >= 0) P.furn[i].r = (P.furn[i].r + 1) % 4; else if (FL && isSt(PE.fk)) { toast('階段は1階に置きます'); changed = false; } else if (FL && !P.rooms.some(R => inPoly(mx, mz, R) && !(P.lo || []).includes(R.map(q2 => q2.join(',')).join(';')))) { toast('2階の床の上に置きます'); changed = false; } else { P.furn.push(FL ? { k: PE.fk, x: Math.round(mx * 4) / 4, z: Math.round(mz * 4) / 4, r: 0, f: 1 } : { k: PE.fk, x: Math.round(mx * 4) / 4, z: Math.round(mz * 4) / 4, r: 0 }); if (isSt(PE.fk) && (P.st || 1) < 2) { P.st = 2; toast('階段を置いたので2階建てにしました'); } } }
     else if (PE.mode === 'wall') {
       if (!PE.chain) { PE.chain = [p2]; changed = false; sfx('step', 3, 0.1); }
       else { const l = PE.chain[PE.chain.length - 1]; if (l[0] === p2[0] && l[1] === p2[1]) { PE.chain = null; changed = false; } else { P.walls.push(FL ? { id: ++P.n, a: l, b: p2, f: 1 } : { id: ++P.n, a: l, b: p2 }); if (p2[0] === PE.chain[0][0] && p2[1] === PE.chain[0][1] && PE.chain.length >= 3) { if (!FL) P.rooms.push(PE.chain.slice()); PE.chain = null; setTimeout(() => sfx('ok'), 120); } else PE.chain.push(p2); } }
@@ -1091,7 +1108,7 @@
       if ((P.st || 1) < 2) { toast('先に「2階建て」を選びます'); changed = false; }
       else if (!R) { toast('部屋の中を押します'); changed = false; }
       else if (P.lo.includes(key)) { P.lo = P.lo.filter(k2 => k2 !== key); toast('この部屋を2階建てに戻しました'); }
-      else if ((P.furn || []).some(f => (f.k === 'stairs' || f.f) && inPoly(f.x, f.z, R))) { toast('階段や2階の家具がある部屋は平屋にできません'); changed = false; }
+      else if ((P.furn || []).some(f => (isSt(f.k) || f.f) && inPoly(f.x, f.z, R))) { toast('階段や2階の家具がある部屋は平屋にできません'); changed = false; }
       else if (P.rooms.length - P.lo.length < 2) { toast('2階のある部屋を1つは残します'); changed = false; }
       else { P.lo.push(key); toast('この部屋を平屋にしました'); }
     } else { const w = nearW(1.0); if (w && w.f && PE.mode === 'win') { toast('2階の間仕切りには扉を付けられます'); changed = false; } else if (w) { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], t = Math.max(0, Math.min(1, ((mx - w.a[0]) * dx + (mz - w.a[1]) * dz) / (dx * dx + dz * dz))); P.ops.push({ w: w.id, t, k: PE.mode }); } else changed = false; }
@@ -2158,11 +2175,11 @@
     let near = null, nd = 1e9;
     let want = null, wd = 1e9;
     TOWN.lots.forEach(l => {
-      const d = lotDist(l);
+      const d = lotDist(l), vis = TOUCH ? Math.min(190, Math.max(105, l.rad * 7)) : 250;   // スマホ: 見える距離の少し手前で作り、離れたら早めに手放す（見えない建物を抱えない）
       if (d < nd) { nd = d; near = l; }
-      if (!l.g) { if (d < (TOUCH ? 165 : 210) && d < wd) { wd = d; want = l; } return; }
-      if (d > (TOUCH ? 300 : 360)) { drop(l); return; }
-      l.g.visible = d < (TOUCH ? Math.min(190, Math.max(105, l.rad * 7)) : 250);   // 霧の向こうの建物は描かない。小さい建物ほど手前で打ち切る
+      if (!l.g) { if (d < (TOUCH ? vis + 20 : 210) && d < wd) { wd = d; want = l; } return; }
+      if (d > (TOUCH ? vis + 70 : 360)) { drop(l); return; }
+      l.g.visible = d < vis;   // 霧の向こうの建物は描かない。小さい建物ほど手前で打ち切る
       const on = l === L || d < 6;
       l.g.userData.lights.forEach(q => { if (q.visible !== on) q.visible = on; });
     });
