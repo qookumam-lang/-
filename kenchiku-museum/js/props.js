@@ -191,19 +191,30 @@
     van: { L: 4.7, w: 1.8, c0: 3, c1: 5, st: [[2.35, 0.72, 0.36, 0.72, 0.74, 0.60], [2.26, 0.86, 0.26, 0.84, 0.87, 0.74], [1.78, 0.90, 0.20, 0.96, 1.00, 0.78], [1.42, 0.90, 0.20, 1.02, 1.06, 0.78], [0.58, 0.90, 0.20, 1.06, 1.86, 0.72], [-2.10, 0.90, 0.20, 1.06, 1.85, 0.72], [-2.30, 0.90, 0.22, 1.06, 1.10, 0.76], [-2.35, 0.84, 0.32, 0.96, 0.99, 0.70]] },
     hatch: { L: 4.0, w: 1.7, c0: 3, c1: 5, st: [[2.00, 0.64, 0.34, 0.62, 0.64, 0.54], [1.92, 0.78, 0.24, 0.72, 0.75, 0.68], [1.50, 0.85, 0.20, 0.84, 0.88, 0.74], [0.98, 0.85, 0.20, 0.92, 0.96, 0.72], [0.28, 0.85, 0.20, 0.95, 1.50, 0.60], [-1.45, 0.85, 0.20, 0.97, 1.48, 0.60], [-1.92, 0.85, 0.22, 0.97, 1.02, 0.68], [-2.00, 0.76, 0.34, 0.86, 0.89, 0.60]] }
   };
-  const ring = s2 => { const [z, w, y0, yb, yr, wr] = s2, d = yr - yb, R = [[0, y0], [w * 0.82, y0], [w, y0 + 0.13], [w, (y0 + yb) / 2 + 0.04], [w * 0.975, yb - 0.05], [w * 0.93, yb], [wr + (w * 0.93 - wr) * 0.18, yb + d * 0.84], [wr * 0.9, yr - Math.min(0.04, d * 0.3)], [wr * 0.5, yr], [0, yr + Math.min(0.012, d)]];
-    const out = R.map(p => [p[0], p[1], z]); for (let k = 8; k >= 1; k--) out.push([-R[k][0], R[k][1], z]); return out; };
+  // 断面1枚: 下まわりは角を丸め、肩から上は屋根へすぼめる。半周13点を左右に並べて24点の輪にする
+  const ring = s2 => { const [z, w, y0, yb, yr, wr] = s2, d = yr - yb, sh = w * 0.94, rr = Math.min(0.1, d * 0.45), R = [[0, y0], [w * 0.6, y0], [w * 0.86, y0 + 0.015], [w * 0.965, y0 + 0.07], [w, y0 + 0.17], [w, (y0 + yb) / 2 + 0.05], [w * 0.985, yb - 0.07], [sh, yb],
+      [wr + (sh - wr) * 0.12 + rr * 0.25, yb + d * 0.88 - rr * 0.1], [wr - rr * 0.2, yr - rr * 0.35], [wr - rr * 1.1, yr - rr * 0.06], [wr * 0.5, yr + Math.min(0.012, d * 0.5)], [0, yr + Math.min(0.02, d)]];
+    const out = R.map(p => [p[0], p[1], z]); for (let k = R.length - 2; k >= 1; k--) out.push([-R[k][0], R[k][1], z]); return out; };
+  // 断面の列を前後方向になめらかに補間して細かくする（鼻先・尻の丸み、屋根のつながり）
+  const fine = st => { const out = [], cr = (a, b, c2, d, t) => { const v = 0.5 * (2 * b + (c2 - a) * t + (2 * a - 5 * b + 4 * c2 - d) * t * t + (3 * b - a - 3 * c2 + d) * t * t * t); return Math.max(Math.min(b, c2) - 0.0001, Math.min(Math.max(b, c2) + 0.0001, v)); };
+    for (let i = 0; i < st.length - 1; i++) { const a = st[Math.max(0, i - 1)], b2 = st[i], c2 = st[i + 1], d = st[Math.min(st.length - 1, i + 2)], n = Math.abs(b2[0] - c2[0]) > 0.5 ? 4 : 3;
+      for (let k = 0; k < n; k++) { const t = k / n; out.push(b2.map((v, q) => (q === 0 ? v + (c2[0] - v) * t : cr(a[q], v, c2[q], d[q], t)))); } }
+    out.push(st[st.length - 1].slice()); return out; };
   const bodyGeo = {};
-  const carBody = ty => {                                    // 断面をつないだ車体（塗装面と硝子面を別の形に分ける）
+  const carBody = ty => {                                    // 断面をつないだ車体（塗装面と硝子面は同じ頂点を使い、面だけ分ける。陰影は全体でなめらかに）
     if (bodyGeo[ty]) return bodyGeo[ty];
-    const C = CARS[ty], rs = C.st.map(ring), N = 18, pos = [], pa = [], gl = [];
+    const C = CARS[ty], S0 = C.st, fs = fine(S0), rs = fs.map(ring), N = rs[0].length, pos = [], pa = [], gl = [];
+    const zf0 = S0[C.c0][0], zf1 = S0[C.c0 + 1][0], zr0 = S0[C.c1][0], zr1 = S0[C.c1 + 1][0];
     rs.forEach(r => r.forEach(p => pos.push(p[0], p[1], p[2])));
-    for (let i = 0; i < rs.length - 1; i++) for (let k = 0; k < N; k++) { const k2 = (k + 1) % N, a = i * N + k, b2 = i * N + k2, c2 = (i + 1) * N + k2, d = (i + 1) * N + k;
-      const side = k === 5 || k === 12, up = k >= 6 && k <= 11, glass = (i > C.c0 && i < C.c1 && side) || ((i === C.c0 || i === C.c1) && up);
-      (glass ? gl : pa).push(a, b2, c2, a, c2, d); }
-    [0, rs.length - 1].forEach((i, e) => { const ctr = pos.length / 3; let cy = 0; rs[i].forEach(p => (cy += p[1] / N)); pos.push(0, cy, rs[i][0][2] + (e ? -0.03 : 0.03)); for (let k = 0; k < N; k++) { const a = i * N + k, b2 = i * N + ((k + 1) % N); if (e) pa.push(a, b2, ctr); else pa.push(b2, a, ctr); } });
+    for (let i = 0; i < rs.length - 1; i++) { const zm = (fs[i][0] + fs[i + 1][0]) / 2, cab = zm < zf1 && zm > zr0, ws = (zm < zf0 && zm > zf1) || (zm < zr0 && zm > zr1);
+      for (let k = 0; k < N; k++) { const k2 = (k + 1) % N, a = i * N + k, b2 = i * N + k2, c2 = (i + 1) * N + k2, d = (i + 1) * N + k;
+        const side = k === 7 || k === N - 8, up = k >= 7 && k <= N - 8, glass = (cab && side) || (ws && up && !(k === 7 || k === N - 8) ? true : ws && side);
+        (glass ? gl : pa).push(a, b2, c2, a, c2, d); } }
+    [0, rs.length - 1].forEach((i, e) => { const ctr = pos.length / 3; let cy = 0; rs[i].forEach(p => (cy += p[1] / N)); pos.push(0, cy, rs[i][0][2] + (e ? -0.04 : 0.04)); for (let k = 0; k < N; k++) { const a = i * N + k, b2 = i * N + ((k + 1) % N); if (e) pa.push(a, b2, ctr); else pa.push(b2, a, ctr); } });
     let vol = 0; const v = k => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]; for (let k = 0; k < pa.length; k += 3) { const A = v(pa[k]), B = v(pa[k + 1]), Cc = v(pa[k + 2]); vol += A[0] * (B[1] * Cc[2] - B[2] * Cc[1]) - A[1] * (B[0] * Cc[2] - B[2] * Cc[0]) + A[2] * (B[0] * Cc[1] - B[1] * Cc[0]); }
-    const mk = idx => { if (vol < 0) for (let k = 0; k < idx.length; k += 3) { const t = idx[k]; idx[k] = idx[k + 1]; idx[k + 1] = t; } const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals(); const g2 = ge.toNonIndexed(); g2.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array((g2.attributes.position.count) * 2), 2)); return g2; };
+    if (vol < 0) [pa, gl].forEach(idx => { for (let k = 0; k < idx.length; k += 3) { const t = idx[k]; idx[k] = idx[k + 1]; idx[k + 1] = t; } });
+    const all = new T.BufferGeometry(); all.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); all.setIndex(pa.concat(gl)); all.computeVertexNormals();
+    const mk = idx => { const ge = new T.BufferGeometry(); ge.setAttribute('position', all.attributes.position); ge.setAttribute('normal', all.attributes.normal); ge.setIndex(idx); const g2 = ge.toNonIndexed(); g2.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g2.attributes.position.count * 2), 2)); return g2; };
     return (bodyGeo[ty] = { pa: mk(pa), gl: mk(gl) });
   };
   let rimG = null;
