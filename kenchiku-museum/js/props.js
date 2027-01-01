@@ -217,10 +217,48 @@
     const mk = idx => { const ge = new T.BufferGeometry(); ge.setAttribute('position', all.attributes.position); ge.setAttribute('normal', all.attributes.normal); ge.setIndex(idx); const g2 = ge.toNonIndexed(); g2.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g2.attributes.position.count * 2), 2)); return g2; };
     return (bodyGeo[ty] = { pa: mk(pa), gl: mk(gl) });
   };
+  /* 写真の車: 横から撮った写真の輪郭から断面の列を起こし（assets/cars.js）、写真を横から投影して貼る。
+     前後の窓は硝子の面、車輪は写真の車輪を貼った円板つきのタイヤ。白い車は色を掛けて色違いにする */
+  const PH = window.__CARPH || {}, phC = {};
+  const phOf = k => { const c = phC[k] || (phC[k] = { m: {}, wg: {} }); if (!c.t) { const im = new Image(), t = new T.Texture(im); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; im.onload = () => { t.needsUpdate = true; }; im.src = PH[k].img; c.t = t; } return c; };
+  const phMat = (k, col) => { const c = phOf(k), id = col || '-'; return c.m[id] || (c.m[id] = new T.MeshStandardMaterial({ map: c.t, color: col ? PAINT[col] : 0xffffff, roughness: 0.4, metalness: 0.12 })); };
+  const phBody = k => { const c = phOf(k); if (c.g) return c.g;
+    const D = PH[k], hl = D.L / 2, rs = D.st.map(ring), N = rs[0].length, pos = [], uv = [], pa = [], gl = [], cab = D.cab;
+    rs.forEach(r => r.forEach(p => { pos.push(p[0], p[1], p[2]); uv.push((p[2] + hl) / D.L, p[1] / D.H); }));
+    for (let i = 0; i < rs.length - 1; i++) { const zm = (D.st[i][0] + D.st[i + 1][0]) / 2, ws = (zm > cab[0] && zm < cab[1]) || (zm > cab[2] && zm < cab[3]);
+      for (let q = 0; q < N; q++) { const q2 = (q + 1) % N, a = i * N + q, b2 = i * N + q2, c2 = (i + 1) * N + q2, d = (i + 1) * N + q; (ws && q > 8 && q < N - 9 ? gl : pa).push(a, b2, c2, a, c2, d); } }
+    [0, rs.length - 1].forEach((i, e) => { const ctr = pos.length / 3; let cy = 0; rs[i].forEach(p => (cy += p[1] / N)); const z = rs[i][0][2] + (e ? 0.05 : -0.05); pos.push(0, cy, z); uv.push((z + hl) / D.L, cy / D.H); for (let q = 0; q < N; q++) { const a = i * N + q, b2 = i * N + ((q + 1) % N); if (e) pa.push(a, b2, ctr); else pa.push(b2, a, ctr); } });
+    let vol = 0; const v = q => [pos[q * 3], pos[q * 3 + 1], pos[q * 3 + 2]]; for (let q = 0; q < pa.length; q += 3) { const A = v(pa[q]), B = v(pa[q + 1]), Cc = v(pa[q + 2]); vol += A[0] * (B[1] * Cc[2] - B[2] * Cc[1]) - A[1] * (B[0] * Cc[2] - B[2] * Cc[0]) + A[2] * (B[0] * Cc[1] - B[1] * Cc[0]); }
+    if (vol < 0) [pa, gl].forEach(idx => { for (let q = 0; q < idx.length; q += 3) { const t = idx[q]; idx[q] = idx[q + 1]; idx[q + 1] = t; } });
+    const all = new T.BufferGeometry(); all.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); all.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); all.setIndex(pa.concat(gl)); all.computeVertexNormals();
+    // 横を向いていない面（屋根・ボンネット・前後）は写真の端が筋になって伸びるので、扉の塗装の色の所を拾わせる
+    const mk = idx => { const ge = new T.BufferGeometry(); ['position', 'normal', 'uv'].forEach(n => ge.setAttribute(n, all.attributes[n])); ge.setIndex(idx); const g2 = ge.toNonIndexed(), P2 = g2.attributes.position, U = g2.attributes.uv, A = new T.Vector3(), B = new T.Vector3(), Cc = new T.Vector3();
+      for (let q = 0; q < P2.count; q += 3) { A.fromBufferAttribute(P2, q); B.fromBufferAttribute(P2, q + 1).sub(A); Cc.fromBufferAttribute(P2, q + 2).sub(A); B.cross(Cc).normalize(); if (Math.abs(B.x) < 0.6) for (let e = 0; e < 3; e++) U.setXY(q + e, 0.45 + (U.getX(q + e) - 0.5) * 0.02, 0.47); }
+      return g2; };
+    // 車輪の円板: 写真の車輪の所を切り出して貼る（左右で向きを合わせる）
+    const disc = (wh, e) => { const g2 = new T.CircleGeometry(wh[1] * 0.99, 24), U = g2.attributes.uv, P2 = g2.attributes.position; for (let q = 0; q < U.count; q++) U.setXY(q, wh[2] + (P2.getX(q) / wh[1]) * D.ru * (e < 0 ? 1 : -1), D.rv + (P2.getY(q) / wh[1]) * D.rv); return g2; };
+    return (c.g = { pa: mk(pa), gl: mk(gl), discs: D.wh.map(wh => [disc(wh, -1), disc(wh, 1)]) });
+  };
+  const phCar = (q, k, col, x, z) => { const D = PH[k], G = phBody(k), X = carMats(), hl = D.L / 2, st = D.st, M = phMat(k, col), W0 = phMat(k, null);
+    const add = (ge, m, sh) => { const me = new T.Mesh(ge, m); me.castShadow = !!sh; me.receiveShadow = true; q.add(me); return me; };
+    add(G.pa, M, 1); add(G.gl, glassM, 0);
+    D.wh.forEach((wh, i) => { const sw = st.reduce((a, b2) => (Math.abs(b2[0] - wh[0]) < Math.abs(a[0] - wh[0]) ? b2 : a))[1]; [-1, 1].forEach(e => {
+      const ty2 = c(q, wh[1], 0.22, e * (sw - 0.1), wh[1], wh[0], 'black', { seg: 20, rz: PI / 2, c: 1 }); ty2.material = tyreM;
+      const dm = add(G.discs[i][e < 0 ? 0 : 1], W0, 0); dm.position.set(e * (sw + 0.014), wh[1], wh[0]); dm.rotation.y = e * PI / 2; }); });
+    b(q, D.w - 0.3, 0.1, D.L - 0.8, 0, st[Math.floor(st.length / 2)][2] - 0.06, 0, 'black').castShadow = false;
+    const F = st[st.length - 1], R0 = st[0], pn = Math.abs(Math.round(x * 3 + z * 5)) % 3, F2 = st[st.length - 3], R2 = st[2], hy = Math.min(F2[4] - 0.2, 0.82), ty3 = Math.min(R2[4] - 0.25, 1.02);
+    [-1, 1].forEach(e => { const hd = b(q, 0.42, 0.14, 0.1, e * (F[1] - 0.24), hy, F[0] - 0.09, 'white', { ry: e * 0.3 }); hd.material = X.head; if (e < 0) hd.scale.x *= -1;
+      const tl = b(q, 0.16, 0.42, 0.1, e * (R0[1] - 0.1), ty3, R0[0] + 0.03, 'red', { ry: -e * 0.25 }); tl.material = X.tail; tl.scale.z *= -1; });
+    b(q, F[1] * 0.9, 0.11, 0.05, 0, hy - 0.02, F[0] + 0.03, 'black').material = X.grille; b(q, F[1] * 1.5, 0.12, 0.05, 0, F[2] + 0.02, F[0] + 0.02, 'black').material = X.grille;
+    b(q, 0.33, 0.165, 0.015, 0, F[2] + 0.17, F[0] + 0.06, 'white').material = X.plate[pn];
+    b(q, 0.33, 0.165, 0.015, 0, R0[2] + 0.3, R0[0] - 0.058, 'white', { ry: PI }).material = X.plate[pn];
+    return q; };
   let rimG = null;
   // 乗用車: セダン・軽ワゴン・ミニバン・小型の4種。断面をつないだ丸みのある車体、硝子、車輪（ホイール）、灯火、ミラー、扉の見切り、ナンバー
   P.car = (g, x, z, ry, o) => {
-    const q = at(g, x, z, ry), col = (o && o.col) || 'white', ty = (o && o.type) || ['sedan', 'kei', 'hatch', 'van', 'kei', 'sedan', 'hatch'][Math.abs(Math.round(x * 7 + z * 13)) % 7], C = CARS[ty], S = C.st, hl = C.L / 2, M = pm(col), G = carBody(ty), X = carMats();
+    const q = at(g, x, z, ry), col = (o && o.col) || 'white', ty = (o && o.type) || (PH.pv ? ['pv', 'kei', 'ps', 'pv', 'pb', 'sedan', 'pv', 'hatch', 'ps'] : ['sedan', 'kei', 'hatch', 'van', 'kei', 'sedan', 'hatch'])[Math.abs(Math.round(x * 7 + z * 13)) % (PH.pv ? 9 : 7)];
+    if (PH[ty]) return phCar(q, ty, ty === 'pv' && col !== 'white' && col !== 'enamel' && PAINT[col] ? col : null, x, z);
+    const C = CARS[ty], S = C.st, hl = C.L / 2, M = pm(col), G = carBody(ty), X = carMats();
     const add = (ge, m, sh) => { const me = new T.Mesh(ge, m); me.castShadow = !!sh; me.receiveShadow = true; q.add(me); return me; };
     add(G.pa, M, 1); add(G.gl, glassM, 0);
     const F = S[0], F1 = S[1], Rr = S[S.length - 1], R1 = S[S.length - 2], cw = S[C.c0], rf = S[C.c0 + 1], rb = S[C.c1], w = cw[1], pn = Math.abs(Math.round(x * 3 + z * 5)) % 3;
