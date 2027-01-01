@@ -206,4 +206,5 @@ artifact の配信は `.hdr` と `.gltf` を拒否する（415）。空の HDR �
 - せんだいメディアテークの天井が茶色く見えるのを直した（白い天井板を別に張る）
 - 車体をなめらかにした: 断面の列を前後方向に補間して細かくし、角を丸め、陰影を面ごとでなく全体でつなぐ（`fine`・`ring`）
 - 車に写真を貼った: 横から撮った写真（Wikimedia Commons）から車を切り抜き、輪郭から断面の列を起こして車体を作り、写真を横から投影する（`assets/cars.js`、`phCar`）。屋根・ボンネット・前後は扉の塗装色の所を拾い、前後の窓は硝子、灯火・格子・ナンバーは描いた画像。白い車は色を掛けて色違いにする。車輪は写真の車輪を貼った円板つきタイヤ
-  - 写真の出典: "2013 Daihatsu Xenia 1.0 (side), Candikuning" Alex Neman (CC BY-SA 4.0) / "2022 Acura MDX (United States) side view" Gold Pony (CC BY 3.0) / "2016 Tesla Model X in Lantana Florida 1of2" CZmarlin — Christopher Ziemnowicz (CC BY-SA 4.0)。加工（切り抜き・縁の色の延長・縮小）した画像も同じ条件
+  - 写真の出典（8台）: "2013 Daihatsu Xenia 1.0 (side), Candikuning" Alex Neman (CC BY-SA 4.0) / "2022 Acura MDX (United States) side view" Gold Pony (CC BY 3.0) / "2003 Toyota Camry... (45915474041)" Matthew Paul Argall (CC BY 2.0) / "2006 Toyota Prius" James Benjamin Bleeker (CC BY-SA 3.0) / "2010 2-door Toyota Yaris", "2010 4-cylinder Toyota Camry" JBleeker (CC BY-SA 3.0) / "Suzuki Wagon R+ 165050", "Suzuki Wagon R+ 151543" (CC0)。加工（切り抜き・縁の色の延長・縮小）した画像も同じ条件
+  - 車はすべて写真の車に置き換え（セダン・小型・軽・ミニバン・SUV）。白い車は色を掛けて色違い・タクシーにする。暗い色は黒つぶれしないよう明るめに掛ける
