@@ -1819,7 +1819,7 @@
         const ground = kind => [-1, 1].forEach(e => strip(pd, Dp, kind, X(e * (hw + pd / 2)), (L.rect[2] + L.rect[3]) / 2, -0.061));
         const gate = (u, v, w, m, shin) => { [-1, 1].forEach(e => { cy(0.2, 4.3, u + e * w / 2, 0, v, m, { seg: 12 }); blk(u + e * w / 2 - 0.25, u + e * w / 2 + 0.25, v - 0.25, v + 0.25); }); bx(w + 1.7, 0.3, 0.3, u, 4.3, v, m); bx(w + (shin ? 0 : 0.9), 0.2, 0.14, u, 3.4, v, m); };
         const hut = (u, v, w, d, h, m, rm) => { bx(w, h, d, u, 0.5, v, m); [-1, 1].forEach(e => [-1, 1].forEach(f => bx(0.14, 0.5, 0.14, u + e * (w / 2 - 0.1), 0, v + f * (d / 2 - 0.1), m))); K.roof(tg, w + 1.2, d + 1.6, h * 0.55, X(u), h + 0.5, Z(v), rm, { roof: 0 }); blk(u - w / 2, u + w / 2, v - d / 2, v + d / 2); };
-        const lump = (u, v, rad, m, sy) => { const me = K.dome(tg, rad, X(u), -rad * 0.28 * sy, Z(v), m, { roof: 0 }); if (me && me.scale) { me.scale.set(0.8 + rr() * 0.7, sy * (0.75 + rr() * 0.5), 0.8 + rr() * 0.6); me.rotation.y = rr() * 6.3; me.rotation.z = (rr() - 0.5) * 0.35; } return me; };
+        const lump = (u, v, rad, m, sy) => { const me = K.dome(tg, rad, X(u), -rad * 0.28 * sy, Z(v), m, { roof: 0, seg: rad > 1.2 ? 16 : 12 }); if (me && me.scale) { me.scale.set(0.8 + rr() * 0.7, sy * (0.75 + rr() * 0.5), 0.8 + rr() * 0.6); me.rotation.y = rr() * 6.3; me.rotation.z = (rr() - 0.5) * 0.35; } return me; };
         const rock = (u, v, rad) => { lump(u, v, rad, 'rock', 0.62); if (rad > 0.85) blk(u - rad * 0.75, u + rad * 0.75, v - rad * 0.75, v + rad * 0.75); }, bush = (u, v, rad) => { lump(u, v, rad, 'masuHedge', 0.85); lump(u + rad * 0.7, v + rad * 0.3, rad * 0.7, 'masuHedge', 0.9); };
         const id = L.id, sides = f => [-1, 1].forEach(e => f(e, e * hw, e * (hw + pd)));
         if (id === 'ise') {                                              // 板垣と神明鳥居、杉の大木、東に古殿地（次の遷宮の敷地）と覆屋
@@ -2091,16 +2091,16 @@
       });
     }
     buildFx(); buildGame();
-    K.bake(tg);
     tg.updateMatrixWorld(true);
     const keep = tg.children.filter(o => o.userData.keep);
-    keep.forEach(o => tg.remove(o));
+    keep.forEach(o => { K.bake(o); tg.remove(o); });
     {                                                         // 100m四方ごとにまとめる（視界の外と遠くを描かずに済む）
       const cells = new Map(), bx = new T.Box3(), cv3 = new T.Vector3(), CS = 100;
       tg.children.slice().forEach(o => { bx.setFromObject(o); if (bx.isEmpty()) return; bx.getCenter(cv3); const sz = bx.getSize(new T.Vector3()), det = !o.userData.isTree && sz.y < 3.2 && Math.max(sz.x, sz.z) < 6 && bx.max.y > 0.12;   // 小物（車・ベンチ・柵の柱など）は近くだけ描く
         const k = Math.floor(cv3.x / CS) + ',' + Math.floor(cv3.z / CS) + (det ? 'd' : ''); if (!cells.has(k)) { const cg = new T.Group(); cg.userData.det = det ? 1 : 0; cg.userData.cc = [(Math.floor(cv3.x / CS) + 0.5) * CS, (Math.floor(cv3.z / CS) + 0.5) * CS]; cells.set(k, cg); } cells.get(k).attach(o); });
       TOWN.cells = [...cells.values()];
-      TOWN.cells.forEach(cg => { tg.add(cg); cg.updateMatrixWorld(true); batch(cg, new T.Box3(new T.Vector3(-1e5, -1e5, -1e5), new T.Vector3(1e5, 1e5, 1e5)), false); freeCPU(cg); });
+      // 区画ごとに「素材の柄合わせ（部品ごとに形の写しを作る）→まとめる」を済ませる。街全体の写しを一度に抱えないため（読み込み時の記憶域の山を下げる）
+      TOWN.cells.forEach(cg => { tg.add(cg); cg.updateMatrixWorld(true); K.bake(cg); batch(cg, new T.Box3(new T.Vector3(-1e5, -1e5, -1e5), new T.Vector3(1e5, 1e5, 1e5)), false); freeCPU(cg); });
     }
     keep.forEach(o => tg.add(o));
     // 集めるもの: 作り込んだ建物の各部屋に「見どころの印」、通りに「かけら」

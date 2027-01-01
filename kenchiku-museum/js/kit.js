@@ -276,7 +276,7 @@
   // 球の一部。y は球の中心。既定は上半球
   K.dome = function (g, r, x, y, z, m, o) {
     o = Object.assign({ roof: 1 }, o);
-    const me = new T.Mesh(new T.SphereGeometry(r, 40, 20, o.p0 || 0, o.pl || Math.PI * 2, o.t0 || 0, o.tl || Math.PI / 2), K.m(m));
+    const me = new T.Mesh(new T.SphereGeometry(r, o.seg || 40, o.seg ? Math.ceil(o.seg / 2) : 20, o.p0 || 0, o.pl || Math.PI * 2, o.t0 || 0, o.tl || Math.PI / 2), K.m(m));
     me.position.set(x, y, z);
     if (o.sy) me.scale.y = o.sy;
     return fin(me, g, o, m);
