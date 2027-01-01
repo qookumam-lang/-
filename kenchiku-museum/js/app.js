@@ -321,7 +321,8 @@
       if (!groups.has(key)) groups.set(key, { src: o, cell: c0, n: 0, i: 0 });
       const G = groups.get(key); G.n += Math.ceil((o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3) * 3; GO.set(o, G);
     });
-    groups.forEach(G => { G.pos = new Float32Array(G.n * 3); G.nor = new Int8Array(G.n * 3); G.uv = new Float32Array(G.n * 2); });
+    const MAPS = ['map', 'normalMap', 'bumpMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'emissiveMap', 'aoMap'];   // 画像を使わない素材は UV を持たせない（街の形の記憶域を約2割減らす）
+    groups.forEach(G => { const m = G.src.material; G.pos = new Float32Array(G.n * 3); G.nor = new Int8Array(G.n * 3); G.uv = (m.userData.uv || m.userData.ground || MAPS.some(k => m[k])) ? new Float32Array(G.n * 2) : null; });
     list.forEach(o => {
       const u = o.userData, G = GO.get(o), geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
       if (!geo.attributes.normal) geo.computeVertexNormals();
@@ -332,7 +333,7 @@
         const j = G.i++;
         v.fromBufferAttribute(P, i).applyMatrix4(M); G.pos[j * 3] = v.x; G.pos[j * 3 + 1] = v.y; G.pos[j * 3 + 2] = v.z;
         v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); G.nor[j * 3] = Math.round(v.x * 127); G.nor[j * 3 + 1] = Math.round(v.y * 127); G.nor[j * 3 + 2] = Math.round(v.z * 127);
-        if (U) { G.uv[j * 2] = U.getX(i); G.uv[j * 2 + 1] = U.getY(i); }
+        if (U && G.uv) { G.uv[j * 2] = U.getX(i); G.uv[j * 2 + 1] = U.getY(i); }
       }
       o.matrixAutoUpdate = false; o.matrix.copy(M); o.matrixWorld.copy(M);
       o.parent.remove(o);
@@ -340,7 +341,7 @@
     });
     groups.forEach(G => {
       const geo = new T.BufferGeometry(), o = G.src;
-      geo.setAttribute('position', new T.BufferAttribute(G.pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(G.nor, 3, true)); geo.setAttribute('uv', new T.BufferAttribute(G.uv, 2)); geo.setDrawRange(0, G.i); geo.userData.merged = 1; G.pos = G.nor = G.uv = null;
+      geo.setAttribute('position', new T.BufferAttribute(G.pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(G.nor, 3, true)); if (G.uv) geo.setAttribute('uv', new T.BufferAttribute(G.uv, 2)); geo.setDrawRange(0, G.i); geo.userData.merged = 1; G.pos = G.nor = G.uv = null;
       const me = new T.Mesh(geo, o.material);
       me.castShadow = o.castShadow; me.receiveShadow = o.receiveShadow; me.renderOrder = o.renderOrder;
       ['roof', 'ctx', 'near', 'far'].forEach(k => { if (o.userData[k]) me.userData[k] = o.userData[k]; });

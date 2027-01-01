@@ -209,3 +209,4 @@ artifact の配信は `.hdr` と `.gltf` を拒否する（415）。空の HDR �
   - 写真の出典（8台）: "2013 Daihatsu Xenia 1.0 (side), Candikuning" Alex Neman (CC BY-SA 4.0) / "2022 Acura MDX (United States) side view" Gold Pony (CC BY 3.0) / "2003 Toyota Camry... (45915474041)" Matthew Paul Argall (CC BY 2.0) / "2006 Toyota Prius" James Benjamin Bleeker (CC BY-SA 3.0) / "2010 2-door Toyota Yaris", "2010 4-cylinder Toyota Camry" JBleeker (CC BY-SA 3.0) / "Suzuki Wagon R+ 165050", "Suzuki Wagon R+ 151543" (CC0)。加工（切り抜き・縁の色の延長・縮小）した画像も同じ条件
   - 車はすべて写真の車に置き換え（セダン・小型・軽・ミニバン・SUV）。白い車は色を掛けて色違い・タクシーにする。暗い色は黒つぶれしないよう明るめに掛ける
 - 街の形を軽くした（スマホの記憶域対策）: 街の三角形は約159万 → 約103万。写真の車は断面を24枚・1周14点に（約1/3）、岩と植え込みの球は分割を粗く。区画ごとに柄合わせ→まとめるの順にして、街全体の写しを一度に抱えない
+- 画像を使わない素材のまとめた形には UV を持たせない（読み込み時の記憶域の山を下げる）
